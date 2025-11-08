@@ -1,0 +1,279 @@
+local AnimationConfig = {}
+
+-- =============================================================================
+-- ANIMATION ENUM (For Network Replication)
+-- =============================================================================
+
+-- Maps animation names to unique IDs for efficient network transmission
+-- Uses 1 byte (Uint8) instead of 10-20 byte strings = 90-95% bandwidth reduction
+AnimationConfig.AnimationEnum = {
+	IdleStanding = 1,
+	IdleCrouching = 2,
+	Walking = 3,
+	CrouchWalking = 4,
+	SlidingForward = 5,
+	SlidingLeft = 6,
+	SlidingRight = 7,
+	SlidingBackward = 8,
+	Jump = 9,
+	JumpCancel1 = 10,
+	JumpCancel2 = 11,
+	JumpCancel3 = 12,
+	Falling = 13,
+	-- Add new animations here, max 255 (Uint8)
+}
+
+-- Reverse lookup: AnimationId -> AnimationName
+AnimationConfig.AnimationNames = {}
+for name, id in pairs(AnimationConfig.AnimationEnum) do
+	AnimationConfig.AnimationNames[id] = name
+end
+
+-- =============================================================================
+-- ANIMATION ASSET IDS
+-- =============================================================================
+
+-- All animation asset IDs stored in one place for easy management
+-- Replace these placeholder IDs with your actual animation asset IDs
+AnimationConfig.AnimationIds = {
+	-- Movement States
+	IdleStanding = "rbxassetid://92194161569395",
+	IdleCrouching = "rbxassetid://103599706351149",
+	Walking = "rbxassetid://127474279678850",
+	CrouchWalking = "rbxassetid://135706990667062",
+
+	-- Sliding animations (directional)
+	SlidingForward = "rbxassetid://76147324851398",
+	SlidingLeft = "rbxassetid://87525709462446",
+	SlidingRight = "rbxassetid://70783560052884",
+	SlidingBackward = "rbxassetid://133704945192481",
+
+	-- Airborne
+	Jump = "rbxassetid://120925601680926",
+	JumpCancel = {
+		"http://www.roblox.com/asset/?id=94391649593262",
+		"http://www.roblox.com/asset/?id=105651157117244",
+		"http://www.roblox.com/asset/?id=94391649593262",
+	},
+	WallBoost = "rbxassetid://91422190532199",
+	Falling = "rbxassetid://126365996130405",
+}
+
+-- =============================================================================
+-- ANIMATION DEFINITIONS
+-- =============================================================================
+
+-- Define animation properties: looping, weight, fade times, blending
+AnimationConfig.Animations = {
+	-- Movement State Animations (these loop and transition based on MovementStateManager)
+	IdleStanding = {
+		Id = AnimationConfig.AnimationIds.IdleStanding,
+		Loop = true,
+		Weight = 1.0, -- Default weight (1.0 = full strength)
+		FadeInTime = 0.2, -- Time to fade in when starting
+		FadeOutTime = 0.2, -- Time to fade out when stopping
+		Priority = Enum.AnimationPriority.Core, -- Animation priority for blending
+		Category = "Idle", -- Animation category for replication
+		Description = "Idle animation when standing still (not moving)",
+	},
+
+	IdleCrouching = {
+		Id = AnimationConfig.AnimationIds.IdleCrouching,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.2,
+		FadeOutTime = 0.2,
+		Priority = Enum.AnimationPriority.Core,
+		Category = "Idle",
+		Description = "Idle animation when crouched (not moving)",
+	},
+
+	Walking = {
+		Id = AnimationConfig.AnimationIds.Walking,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.15,
+		FadeOutTime = 0.15,
+		Priority = Enum.AnimationPriority.Core,
+		Category = "State",
+		Description = "Walking movement animation",
+	},
+
+	CrouchWalking = {
+		Id = AnimationConfig.AnimationIds.CrouchWalking,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.2,
+		FadeOutTime = 0.2,
+		Priority = Enum.AnimationPriority.Core,
+		Category = "State",
+		Description = "Crouch walking movement animation (moving while crouched)",
+	},
+
+	-- Directional Sliding Animations
+	SlidingForward = {
+		Id = AnimationConfig.AnimationIds.SlidingForward,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.1, -- Faster transition for sliding
+		FadeOutTime = 0.15,
+		Priority = Enum.AnimationPriority.Movement,
+		Category = "State",
+		Description = "Forward slide animation (0° to ~60° from camera direction)",
+	},
+
+	SlidingLeft = {
+		Id = AnimationConfig.AnimationIds.SlidingLeft,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.1,
+		FadeOutTime = 0.15,
+		Priority = Enum.AnimationPriority.Movement,
+		Category = "State",
+		Description = "Left slide animation (~60° to ~120° left of camera)",
+	},
+
+	SlidingRight = {
+		Id = AnimationConfig.AnimationIds.SlidingRight,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.1,
+		FadeOutTime = 0.15,
+		Priority = Enum.AnimationPriority.Movement,
+		Category = "State",
+		Description = "Right slide animation (~60° to ~120° right of camera)",
+	},
+
+	SlidingBackward = {
+		Id = AnimationConfig.AnimationIds.SlidingBackward,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.1,
+		FadeOutTime = 0.15,
+		Priority = Enum.AnimationPriority.Movement,
+		Category = "State",
+		Description = "Backward slide animation (~120° to ~240°, player faces opposite of slide direction)",
+	},
+
+	-- Airborne Animations
+	Jump = {
+		Id = AnimationConfig.AnimationIds.Jump,
+		Loop = false,
+		Weight = 1.0,
+		FadeInTime = 0.05, -- Very fast for responsive feel
+		FadeOutTime = 0.15, -- Smooth blend to falling
+		Priority = Enum.AnimationPriority.Core,
+		Category = "Airborne",
+		Description = "Jump animation (plays once when jumping)",
+	},
+
+	JumpCancel = {
+		Ids = AnimationConfig.AnimationIds.JumpCancel, -- Array of animation IDs for random selection
+		Loop = false,
+		Weight = 1.0,
+		FadeInTime = 0.05, -- Very fast for responsive feel
+		FadeOutTime = 0.15, -- Smooth blend to falling
+		Priority = Enum.AnimationPriority.Core,
+		Category = "Airborne",
+		Description = "Jump cancel animation (plays once when canceling jump, randomly selected)",
+	},
+
+	WallBoost = {
+		Id = AnimationConfig.AnimationIds.WallBoost,
+		Loop = false,
+		Weight = 1.0,
+		FadeInTime = 0.05, -- Very fast for responsive feel
+		FadeOutTime = 0.15, -- Smooth blend to falling
+		Priority = Enum.AnimationPriority.Core,
+		Category = "Airborne",
+		Description = "Wall boost animation (plays once when jump cancel detects wall boost)",
+	},
+
+	Falling = {
+		Id = AnimationConfig.AnimationIds.Falling,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.2, -- Smooth transition from jump/jump cancel
+		FadeOutTime = 0.15, -- Clean blend to grounded animations
+		Priority = Enum.AnimationPriority.Core,
+		Category = "Airborne",
+		Description = "Falling animation (loops while airborne, not sliding)",
+	},
+}
+
+-- =============================================================================
+-- MOVEMENT STATE MAPPING
+-- =============================================================================
+
+-- Maps MovementStateManager states to animation names
+-- These animations play automatically when the state changes
+AnimationConfig.StateAnimations = {
+	Walking = "Walking", -- Playing when Walking state + moving
+	Crouching = "CrouchWalking", -- Playing when Crouching state + moving
+	-- Sliding states use directional animations (handled dynamically by AnimationController)
+	-- Sliding = "SlidingForward" | "SlidingLateral" | "SlidingBackward" (determined by slide direction)
+
+	-- Idle animations (when not moving in a state)
+	IdleStanding = "IdleStanding", -- Playing when Walking state + not moving
+	IdleCrouching = "IdleCrouching", -- Playing when Crouching state + not moving
+}
+
+-- =============================================================================
+-- PRELOADING SETTINGS
+-- =============================================================================
+
+AnimationConfig.Preloading = {
+	-- Preload animations on client join for instant playback
+	PreloadOnJoin = true,
+
+	-- Animations to preload (all by default)
+	PreloadList = {
+		"IdleStanding",
+		"IdleCrouching",
+		"Walking",
+		"CrouchWalking",
+		"SlidingForward",
+		"SlidingLeft",
+		"SlidingRight",
+		"SlidingBackward",
+		"Jump",
+		"JumpCancel",
+		"Falling",
+	},
+}
+
+-- =============================================================================
+-- REPLICATION SETTINGS
+-- =============================================================================
+
+AnimationConfig.Replication = {
+	-- Whether to replicate movement state animations to other players
+	ReplicateMovementStates = true,
+
+	-- Whether to replicate action animations (like Hit) to other players
+	ReplicateActions = true,
+
+	-- Update rate for animation state replication (seconds)
+	-- Lower = more responsive, higher = less network usage
+	UpdateRate = 0.1, -- 10 times per second
+
+	-- Disable local playback for FPS games with viewmodels
+	-- When true: animations only replicate to other clients (not shown on local rig)
+	-- When false: animations play locally AND replicate to others (default behavior)
+	-- Note: Emote system (when implemented) can bypass this flag
+	DisableLocalPlayback = true,
+}
+
+-- =============================================================================
+-- PERFORMANCE SETTINGS
+-- =============================================================================
+
+AnimationConfig.Performance = {
+	-- Maximum distance to play animations for other players (studs)
+	MaxAnimationDistance = 200,
+
+	-- Stop animations when character is too far away
+	CullDistantAnimations = true,
+}
+
+return AnimationConfig

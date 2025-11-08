@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir:*)",
+      "WebSearch",
+      "WebFetch(domain:devforum.roblox.com)",
+      "Bash(selene:*)",
+      "Bash(rokit add:*)",
+      "Bash(rokit trust:*)",
+      "Bash(rojo serve:*)",
+      "WebFetch(domain:create.roblox.com)",
+      "Bash(luac:*)",
+      "Bash(find:*)",
+      "WebFetch(domain:github.com)",
+      "Bash(git restore:*)",
+      "Bash(git checkout:*)",
+      "Bash(dir:*)",
+      "Bash(gh log:*)",
+      "Bash(rm:*)",
+      "Bash(git push:*)",
+      "Bash(git log:*)",
+      "Bash(stylua --version)",
+      "Bash(stylua src/)",
+      "Bash(awk -F: '{print $1}')",
+      "Bash(awk '{print $2}')",
+      "Bash(git merge:*)",
+      "Bash(while read file)",
+      "Bash(do if ! grep -q \"require\" \"$file\")",
+      "Bash(then echo \"$file\" fi done)",
+      "Bash(rojo sourcemap:*)",
+      "Bash(cat:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

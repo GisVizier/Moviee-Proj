@@ -1,0 +1,161 @@
+local GameplayConfig = {}
+
+-- =============================================================================
+-- COOLDOWNS
+-- =============================================================================
+
+GameplayConfig.Cooldowns = {
+	Crouch = 0.5,
+	Jump = 0.25,
+	Slide = 0.6,
+}
+
+-- =============================================================================
+-- CHARACTER MOVEMENT & PHYSICS
+-- =============================================================================
+
+GameplayConfig.Character = {
+	-- Basic movement speeds
+	WalkSpeed = 30,
+	JumpPower = 45,
+
+	-- Coyote time (grace period for jumping after leaving ground)
+	CoyoteTime = 0.1, -- Seconds player can jump after leaving ground
+
+	-- Movement physics
+	MovementForce = 150, -- How fast character accelerates - higher = more responsive
+	FrictionMultiplier = 0.45, -- How fast momentum decays when no input (lower = more momentum retention)
+	AirControlMultiplier = 0.25,
+	AirResistance = 0.175, -- Proportional air resistance for sliding when airborne (percentage velocity loss per second)
+
+	-- Ground detection raycast settings - tweak if characters float or sink
+	GroundRayOffset = 0.25,
+	GroundRayDistance = 0.65,
+
+	-- Slope restrictions
+	MaxWalkableSlopeAngle = 45, -- Maximum slope angle in degrees that can be walked on
+
+	-- Standing friction on slopes (prevents sliding when idle)
+	StandingFriction = {
+		MinSlopeAngle = 1, -- Minimum slope angle (degrees) to apply friction
+		FrictionValue = 1, -- Friction applied to character parts when standing on a slope
+	},
+
+	-- Crouch settings
+	CrouchHeightReduction = 1.5,
+	CrouchSpeedReduction = 0.5,
+
+	-- Voice chat / Bubble chat humanoid positioning
+	HeadOffset = Vector3.new(0, 2, 0), -- Offset for minimal Head part from Root
+
+	-- Visibility settings
+	HideFromLocalPlayer = true,
+	PartsToHide = { "Body", "Feet", "Head", "Root", "CrouchBody", "CrouchHead" },
+
+	-- Physics properties applied to all character parts
+	CustomPhysicalProperties = {
+		Density = 0.7,
+		Elasticity = 0,
+		ElasticityWeight = 100,
+		Friction = 0,
+		FrictionWeight = 100,
+	},
+
+	-- Death detection
+	DeathYThreshold = -100, -- Y position below which character dies (falling off map)
+
+	-- Rig rotation on slopes (visual tilt during slides)
+	RigRotation = {
+		Enabled = true, -- Enable/disable rig rotation on slopes
+		MaxTiltAngle = 25, -- Maximum degrees to tilt the rig forward/backward
+		Smoothness = 15, -- Higher = smoother transitions (lerp alpha multiplier)
+		MinSlopeForRotation = 3, -- Minimum slope angle (degrees) to start rotating rig
+
+		-- Airborne rotation (when not grounded during slides)
+		Airborne = {
+			Enabled = true, -- Enable/disable airborne tilt
+			MaxTiltAngle = 20, -- Maximum tilt when ascending/descending
+			MinVerticalVelocity = 5, -- Minimum Y velocity (studs/s) to start tilting
+			Smoothness = 12, -- Airborne rotation smoothness (slightly snappier than grounded)
+		},
+	},
+}
+
+-- =============================================================================
+-- SLIDING SYSTEM
+-- =============================================================================
+
+GameplayConfig.Sliding = {
+	-- Slide physics
+	InitialVelocity = 55, -- Starting speed (increased from 40 for more impactful slide start)
+	MinVelocity = 10, -- Stop when this slow
+	MaxVelocity = 130, -- Max speed (reduced from 125)
+	FrictionRate = 0.4, -- Friction (multiplier reduction per second, increased from 0.6 for faster slowdown)
+
+	-- Slope physics
+	SpeedChangeRates = {
+		Forward = 0.4, -- Flat ground deceleration (increased from 0.3 for faster slowdown on flat)
+		Upward = 3, -- Going uphill (scaled by slope steepness)
+		Downward = 1.6, -- Going downhill acceleration (increased from 1.8 for faster downhill gain)
+		CrossSlope = 0.8, -- Going across slope
+	},
+	SlopeThreshold = 0.02, -- Minimum angle to detect as slope
+	SlopeSteepnessScaling = {
+		Uphill = 20, -- Uphill steepness scaling (lower = more aggressive)
+		Downhill = 15, -- Downhill steepness scaling (reduced from 20 for more aggressive downhill acceleration)
+	},
+
+	-- Ground & wall detection
+	GroundCheckDistance = 10, -- Raycast distance for ground detection
+	GroundCheckOffset = 0.5, -- Raycast offset from character position
+	WallDetection = {
+		RayDistance = 2, -- How far ahead in slide direction to detect walls
+		MinWallAngle = 65, -- Minimum degrees from vertical to consider a wall
+		MaxSlidingAngle = 70, -- Maximum angle away from wall you can slide (0-90°, LOWER = stricter, HIGHER = more lenient)
+	},
+
+	-- Directional slide animation zones (in degrees from camera direction)
+	DirectionalAnimations = {
+		ForwardAngle = 60, -- 0° to 60°: Forward slide
+		LateralStartAngle = 60, -- 60° to 120°: Right lateral slide
+		LateralEndAngle = 120,
+		BackwardStartAngle = 120, -- 120° to 240°: Backward slide (face camera)
+		BackwardEndAngle = 240,
+		-- 240° to 300°: Left lateral slide (mirrors right)
+		-- 300° to 360°: Forward slide (wraps around)
+	},
+
+	-- Landing boost
+	LandingBoost = {
+		MinAirTime = 0.4, -- Minimum seconds airborne to get boost
+		MinFallDistance = 15, -- Minimum studs fallen to get boost
+		BoostMultiplier = 1.01, -- Velocity boost = fall_distance * this (reduced from 0.65)
+		MaxBoost = 50, -- Maximum boost velocity (reduced from 100)
+		RayDistance = 3, -- Ray distance for landing detection
+		RayOffset = 0.5, -- Ray offset from character position
+		SlopeBoostMultiplier = 1.0, -- Full boost when landing on slopes
+		FlatBoostMultiplier = 0.75, -- Reduced boost when landing on flat ground
+		SlopeThreshold = 5, -- Minimum slope angle in degrees to count as "slope" vs "flat"
+	},
+
+	-- Momentum preservation when starting a slide
+	StartMomentumPreservation = 0.5, -- How much existing horizontal momentum to preserve when entering slide (reduced from 0.2 for slower starts)
+
+	-- Slide buffering (allows buffering slide input during jump)
+	SlideBuffer = {
+		-- Immediate buffering with efficient cooldown bypass system
+	},
+
+	-- Jump cancel system
+	JumpCancel = {
+		Enabled = true,
+		JumpHeight = 45, -- Jump power when canceling slide (matches normal jump)
+		MinHorizontalPower = 10, -- Minimum horizontal power (when sliding slowly)
+		MaxHorizontalPower = 80, -- Maximum horizontal power (reduced from 120 for less aggressive jumps)
+		VelocityScaling = 0.6, -- Multiplier for current slide velocity (reduced from 0.75)
+		MomentumPreservation = 0.4, -- How much existing horizontal momentum to preserve (reduced from 0.4)
+		CoyoteTime = 0.1, -- Grace period after slide stops to still allow jump cancel
+	},
+}
+
+return GameplayConfig

@@ -1,0 +1,148 @@
+local ControlsConfig = {}
+
+-- =============================================================================
+-- INPUT BINDINGS
+-- =============================================================================
+
+ControlsConfig.Input = {
+	-- Keyboard bindings
+	MoveForward = Enum.KeyCode.W,
+	MoveBackward = Enum.KeyCode.S,
+	MoveLeft = Enum.KeyCode.A,
+	MoveRight = Enum.KeyCode.D,
+	Jump = Enum.KeyCode.Space,
+	Run = Enum.KeyCode.LeftShift,
+	Slide = Enum.KeyCode.LeftShift,
+	Crouch = Enum.KeyCode.C,
+
+	-- Controller bindings
+	ControllerJump = Enum.KeyCode.ButtonA,
+	ControllerCrouch = Enum.KeyCode.ButtonL2,
+
+	-- Mobile controls
+	ShowMobileControls = true,
+	MobileJoystickSize = 150,
+	MobileButtonSize = 80,
+}
+
+-- =============================================================================
+-- CUSTOMIZABLE KEYBINDS
+-- These keybinds can be changed by players in the settings menu
+-- =============================================================================
+
+-- PC/Keyboard keybinds (shown on PC only)
+ControlsConfig.CustomizableKeybinds = {
+	-- Movement keys (WASD order)
+	{
+		Key = "MoveForward",
+		Label = "Move Forward",
+		DefaultPrimary = Enum.KeyCode.W,
+		DefaultSecondary = nil,
+		Category = "Movement",
+	},
+	{
+		Key = "MoveLeft",
+		Label = "Move Left",
+		DefaultPrimary = Enum.KeyCode.A,
+		DefaultSecondary = nil,
+		Category = "Movement",
+	},
+	{
+		Key = "MoveBackward",
+		Label = "Move Backward",
+		DefaultPrimary = Enum.KeyCode.S,
+		DefaultSecondary = nil,
+		Category = "Movement",
+	},
+	{
+		Key = "MoveRight",
+		Label = "Move Right",
+		DefaultPrimary = Enum.KeyCode.D,
+		DefaultSecondary = nil,
+		Category = "Movement",
+	},
+	{
+		Key = "Jump",
+		Label = "Jump",
+		DefaultPrimary = Enum.KeyCode.Space,
+		DefaultSecondary = nil,
+		Category = "Movement",
+	},
+	{
+		Key = "Slide",
+		Label = "Slide",
+		DefaultPrimary = Enum.UserInputType.MouseButton2,
+		DefaultSecondary = Enum.KeyCode.LeftShift,
+		Category = "Movement",
+	},
+	-- UI keys
+	{
+		Key = "Settings",
+		Label = "Open Settings",
+		DefaultPrimary = Enum.KeyCode.O,
+		DefaultSecondary = nil, -- PC only has O
+		Category = "UI",
+	},
+}
+
+-- Controller keybinds (shown in settings UI when on Controller only)
+ControlsConfig.CustomizableControllerKeybinds = {
+	{
+		Key = "Jump",
+		Label = "Jump",
+		DefaultPrimary = Enum.KeyCode.ButtonA,
+		DefaultSecondary = nil,
+		Category = "Movement",
+	},
+	{
+		Key = "Slide",
+		Label = "Slide / Crouch",
+		DefaultPrimary = Enum.KeyCode.ButtonL2,
+		DefaultSecondary = nil,
+		Category = "Movement",
+	},
+	{
+		Key = "Settings",
+		Label = "Open Settings",
+		DefaultPrimary = Enum.KeyCode.DPadUp,
+		DefaultSecondary = nil,
+		Category = "UI",
+	},
+}
+
+-- =============================================================================
+-- CAMERA SYSTEM
+-- =============================================================================
+
+ControlsConfig.Camera = {
+	-- Basic camera settings
+	FieldOfView = 100, -- Default FOV in degrees (Roblox default is 70)
+
+	-- Character rotation settings (AlignOrientation)
+	Smoothness = 100, -- AlignOrientation responsiveness for character rotation (higher = snappier, lower = smoother)
+
+	-- Input sensitivity
+	MouseSensitivity = 0.4,
+	TouchSensitivity = 1,
+	MobileCameraSensitivity = 3.75, -- Camera joystick horizontal sensitivity for mobile
+	MobileCameraSensitivityVertical = 1.0, -- Camera joystick vertical sensitivity for mobile (slower up/down)
+	ControllerSensitivityX = 6,
+	ControllerSensitivityY = 6,
+
+	-- Angle limits and smoothing (unified - no more duplicate settings)
+	MinVerticalAngle = -80,
+	MaxVerticalAngle = 80,
+	AngleSmoothness = 35, -- Lower = smoother but more lag, Higher = snappier but less smooth. 15 is a sweet spot for buttery smooth with slight oversaturation
+
+	-- First person positioning
+	FirstPersonOffset = Vector3.new(0, 0, -0.4),
+
+	-- Crouch camera settings (uses GameplayConfig.Character.CrouchHeightReduction for offset amount)
+	EnableCrouchTransitionSmoothing = true, -- Set to false for instant positioning
+	CrouchTransitionSpeed = 12, -- Speed of crouch transition when smoothing is enabled
+
+	-- Body transparency settings
+	BodyPartTransparency = 0.6, -- Transparency for arms/legs in first person (0 = opaque, 1 = invisible)
+}
+
+return ControlsConfig

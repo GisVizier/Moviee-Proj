@@ -1,0 +1,233 @@
+local ClientCharacterSetup = {}
+
+-- Services
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+
+-- Modules
+local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
+local CrouchUtils = require(Locations.Modules.Systems.Character.CrouchUtils)
+local Log = require(Locations.Modules.Systems.Core.LogService)
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Track characters being set up to prevent duplicate Rig creation
+local CharactersBeingSetup = {} -- [character] = true while setup is in progress
+
+function ClientCharacterSetup:Init()
+	Log:RegisterCategory("CLIENT_CHAR_SETUP", "Client-side character visual setup")
+	Log:Info("CLIENT_CHAR_SETUP", "ClientCharacterSetup initialized")
+end
+
+function ClientCharacterSetup:SetupVisualCharacter(serverCharacter)
+	Log:Debug("CLIENT_CHAR_SETUP", "SetupVisualCharacter called", { Character = serverCharacter })
+
+	if not serverCharacter then
+		Log:Error("CLIENT_CHAR_SETUP", "Invalid server character - nil", { Character = serverCharacter })
+		return false
+	end
+
+	local isLocalPlayer = serverCharacter.Name == LocalPlayer.Name
+
+	-- SKIP local player - handled by CharacterSetup with clone-destroy pattern
+	if isLocalPlayer then
+		Log:Debug("CLIENT_CHAR_SETUP", "Skipping local player (handled by CharacterSetup)")
+		return true
+	end
+
+	-- OTHER PLAYERS ONLY: Add visual Rig to server's minimal Humanoid model
+
+	-- CRITICAL: Prevent duplicate Rig creation using setup tracking
+	-- Check if we're already setting up this character OR if Rig already exists
+	if CharactersBeingSetup[serverCharacter] then
+		Log:Warn("CLIENT_CHAR_SETUP", "Setup already in progress - blocking duplicate call", {
+			Character = serverCharacter.Name,
+		})
+		return false
+	end
+
+	if serverCharacter:FindFirstChild("Rig") then
+		Log:Debug("CLIENT_CHAR_SETUP", "Rig already exists - skipping duplicate setup", {
+			Character = serverCharacter.Name,
+		})
+		return true
+	end
+
+	-- Mark this character as being set up to prevent race conditions
+	CharactersBeingSetup[serverCharacter] = true
+
+	-- EVENT-DRIVEN: Wait for character to have a PrimaryPart
+	if not serverCharacter.PrimaryPart then
+		-- Wait for PrimaryPart property to be set (yields until property changes)
+		serverCharacter:GetPropertyChangedSignal("PrimaryPart"):Wait()
+
+		-- Verify it was actually set (property changed signal doesn't guarantee it's not nil)
+		if not serverCharacter.PrimaryPart then
+			Log:Error("CLIENT_CHAR_SETUP", "Character PrimaryPart property changed but still nil", {
+				Character = serverCharacter.Name,
+			})
+			CharactersBeingSetup[serverCharacter] = nil
+			return false
+		end
+	end
+
+	Log:Info("CLIENT_CHAR_SETUP", "Setting up visual Rig for other player", {
+		Character = serverCharacter.Name,
+	})
+
+	-- Get character template from ReplicatedStorage
+	local characterTemplate = ReplicatedStorage:WaitForChild("CharacterTemplate", 5)
+	if not characterTemplate then
+		Log:Error("CLIENT_CHAR_SETUP", "CharacterTemplate not found in ReplicatedStorage")
+		CharactersBeingSetup[serverCharacter] = nil -- Clear tracking on failure
+		return false
+	end
+
+	local templateRig = characterTemplate:FindFirstChild("Rig")
+	if not templateRig then
+		Log:Error("CLIENT_CHAR_SETUP", "Rig not found in template")
+		CharactersBeingSetup[serverCharacter] = nil -- Clear tracking on failure
+		return false
+	end
+
+	-- Clone Rig for visual representation
+	local rig = templateRig:Clone()
+
+	-- Get player for avatar application
+	local player = game.Players:GetPlayerFromCharacter(serverCharacter)
+	if player then
+		local humanoid = rig:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			local Config = require(Locations.Modules.Config)
+			local humanoidConfig = Config.System.Humanoid
+
+			-- Apply Humanoid settings
+			humanoid.EvaluateStateMachine = humanoidConfig.EvaluateStateMachine
+			humanoid.RequiresNeck = humanoidConfig.RequiresNeck
+			humanoid.BreakJointsOnDeath = humanoidConfig.BreakJointsOnDeath
+			humanoid.AutoJumpEnabled = humanoidConfig.AutoJumpEnabled
+			humanoid.AutoRotate = humanoidConfig.AutoRotate
+
+			-- Create Animator for animation replication (CRITICAL for other players)
+			local animator = humanoid:FindFirstChildOfClass("Animator")
+			if not animator then
+				animator = Instance.new("Animator")
+				animator.Parent = humanoid
+				Log:Debug("CLIENT_CHAR_SETUP", "Created Animator on other player's Rig", {
+					Player = player.Name,
+				})
+			end
+
+			-- Apply avatar BEFORE parenting (prevents visual rig recreation)
+			task.spawn(function()
+				local success, result = pcall(function()
+					return game.Players:GetHumanoidDescriptionFromUserId(player.UserId)
+				end)
+
+				if success and result then
+					pcall(function()
+						humanoid:ApplyDescription(result)
+					end)
+				end
+			end)
+		end
+	end
+
+	-- Calculate proper offset from template to maintain Y-positioning
+	local templateRoot = characterTemplate:FindFirstChild("Root")
+	local templateRigHRP = rig:FindFirstChild("HumanoidRootPart")
+	local rigOffset = CFrame.new()
+
+	if templateRoot and templateRigHRP then
+		rigOffset = templateRoot.CFrame:Inverse() * templateRigHRP.CFrame
+	end
+
+	-- Position Rig at server character's position with proper offset
+	local targetCFrame = serverCharacter.PrimaryPart.CFrame * rigOffset
+	for _, part in pairs(rig:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.CFrame = targetCFrame
+		end
+	end
+
+	-- Helper function to configure all rig parts
+	local function ConfigureRigParts()
+		for _, part in pairs(rig:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.Massless = true
+				part.CanCollide = false
+				part.CanQuery = false
+				part.CanTouch = false
+
+				-- CRITICAL: Anchor the Rig's HumanoidRootPart to prevent falling through world
+				-- BulkMoveTo works with anchored parts and Motor6Ds still work fine
+				if part.Name == "HumanoidRootPart" and part.Parent == rig then
+					part.Anchored = true
+				end
+			end
+		end
+	end
+
+	-- Configure parts initially (before parenting)
+	ConfigureRigParts()
+
+	-- EVENT-DRIVEN: Monitor for any descendants being added and configure them immediately
+	-- This handles ApplyDescription's asynchronous part creation properly
+	local descendantConnection = rig.DescendantAdded:Connect(function(descendant)
+		if descendant:IsA("BasePart") then
+			-- New part added - configure it immediately (no waits needed!)
+			descendant.CanCollide = false
+			descendant.Massless = true
+			descendant.CanQuery = false
+			descendant.CanTouch = false
+
+			Log:Debug("CLIENT_CHAR_SETUP", "Auto-configured new rig part", {
+				Character = serverCharacter.Name,
+				Part = descendant.Name,
+			})
+		end
+	end)
+
+	-- Parent Rig to character
+	rig.Parent = serverCharacter
+
+	-- Re-configure all parts after parenting (catches any property resets from parenting)
+	ConfigureRigParts()
+
+	-- Keep the DescendantAdded listener active for character lifetime
+	-- This ensures any late-loading accessories/parts are configured
+	-- Store connection for cleanup
+	if not serverCharacter:GetAttribute("_rigDescendantConnection") then
+		serverCharacter:SetAttribute("_rigDescendantConnection", true)
+
+		-- Cleanup connection when character is destroyed
+		serverCharacter.Destroying:Connect(function()
+			if descendantConnection then
+				descendantConnection:Disconnect()
+			end
+		end)
+	end
+
+	-- Clear tracking flag on successful completion
+	CharactersBeingSetup[serverCharacter] = nil
+
+	Log:Info("CLIENT_CHAR_SETUP", "Visual Rig setup complete for other player", { Character = serverCharacter.Name })
+	return true
+end
+
+function ClientCharacterSetup:CleanupVisualParts(character)
+	-- Clear tracking flag in case cleanup happens during setup
+	CharactersBeingSetup[character] = nil
+
+	-- Cleanup Rig if it exists (for other players)
+	local rig = character:FindFirstChild("Rig")
+	if rig then
+		rig:Destroy()
+		Log:Debug("CLIENT_CHAR_SETUP", "Cleaned up Rig", { Character = character.Name })
+	end
+
+	-- Also cleanup crouch state
+	CrouchUtils:CleanupWelds(character)
+end
+
+return ClientCharacterSetup

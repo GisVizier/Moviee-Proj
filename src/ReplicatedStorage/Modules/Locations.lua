@@ -1,0 +1,215 @@
+local Locations = {}
+
+local RunService = game:GetService("RunService")
+local isServer = RunService:IsServer()
+local isClient = RunService:IsClient()
+
+-- Simple safe waiting function to avoid circular dependency
+local function safeWaitForChild(parent, childName, timeout)
+	timeout = timeout or 5
+	local child = parent:FindFirstChild(childName)
+	if child then
+		return child
+	end
+
+	local startTime = tick()
+	while not child and (tick() - startTime) < timeout do
+		child = parent:FindFirstChild(childName)
+		if not child then
+			task.wait(0.1)
+		end
+	end
+
+	-- Note: We can't use LogService here because Locations is required before LogService
+	-- This is a low-level module that needs to work without dependencies
+	-- So we keep this single warn statement for critical initialization failures
+	if not child then
+		warn("Locations: Failed to find " .. childName .. " in " .. parent.Name)
+	end
+
+	return child
+end
+
+Locations.Services = {
+	ReplicatedStorage = game:GetService("ReplicatedStorage"),
+	Players = game:GetService("Players"),
+	RunService = game:GetService("RunService"),
+	UserInputService = game:GetService("UserInputService"),
+	ContextActionService = game:GetService("ContextActionService"),
+	TweenService = game:GetService("TweenService"),
+	Workspace = workspace,
+}
+
+if isServer then
+	Locations.Services.ServerStorage = game:GetService("ServerStorage")
+	Locations.Services.ServerScriptService = game:GetService("ServerScriptService")
+end
+
+if isClient then
+	Locations.Services.StarterPlayerScripts = game:GetService("StarterPlayer").StarterPlayerScripts
+	Locations.Services.StarterCharacterScripts = game:GetService("StarterPlayer").StarterCharacterScripts
+end
+
+Locations.Server = {}
+if isServer then
+	-- Cache services folder for reuse
+	local servicesFolder = safeWaitForChild(Locations.Services.ServerScriptService, "Services", 5)
+	if servicesFolder then
+		Locations.Server.Services = {
+			CharacterService = servicesFolder.CharacterService,
+			GarbageCollectorService = servicesFolder.GarbageCollectorService,
+			LogServiceInitializer = servicesFolder.LogServiceInitializer,
+			NPCService = servicesFolder.NPCService,
+			RoundService = servicesFolder.RoundService,
+		}
+	else
+		Locations.Server.Services = {}
+	end
+
+	-- Cache ServerStorage modules
+	local serverStorageModules = safeWaitForChild(Locations.Services.ServerStorage, "Modules", 5)
+	if serverStorageModules then
+		Locations.Server.Modules = {
+			MapSelector = serverStorageModules.MapSelector,
+			MapLoader = serverStorageModules.MapLoader,
+			SpawnManager = serverStorageModules.SpawnManager,
+			DisconnectBuffer = serverStorageModules.DisconnectBuffer,
+		}
+
+		-- Cache Phases folder
+		local phasesFolder = safeWaitForChild(serverStorageModules, "Phases", 3)
+		if phasesFolder then
+			Locations.Server.Phases = {
+				IntermissionPhase = phasesFolder.IntermissionPhase,
+				RoundStartPhase = phasesFolder.RoundStartPhase,
+				RoundPhase = phasesFolder.RoundPhase,
+				RoundEndPhase = phasesFolder.RoundEndPhase,
+			}
+		else
+			Locations.Server.Phases = {}
+		end
+	else
+		Locations.Server.Modules = {}
+		Locations.Server.Phases = {}
+	end
+end
+
+Locations.Client = {}
+if isClient then
+	-- Cache folders for reuse
+	local controllersFolder = safeWaitForChild(Locations.Services.StarterPlayerScripts, "Controllers", 5)
+	local uiFolder = safeWaitForChild(Locations.Services.StarterPlayerScripts, "UI", 5)
+
+	if controllersFolder then
+		Locations.Client.Controllers = {
+			CameraController = controllersFolder.CameraController,
+			CharacterController = controllersFolder.CharacterController,
+			CharacterSetup = controllersFolder.CharacterSetup,
+			CharacterMovement = controllersFolder.CharacterMovement,
+			CharacterInput = controllersFolder.CharacterInput,
+			CharacterState = controllersFolder.CharacterState,
+			InputManager = controllersFolder.InputManager,
+			AnimationController = controllersFolder.AnimationController,
+			InteractableController = controllersFolder.InteractableController,
+		}
+	else
+		Locations.Client.Controllers = {}
+	end
+
+	if uiFolder then
+		Locations.Client.UI = {
+			UIManager = uiFolder.UIManager,
+			MobileControls = uiFolder.MobileControls,
+			ChatMonitor = uiFolder.ChatMonitor,
+		}
+	else
+		Locations.Client.UI = {}
+	end
+end
+
+-- Cache commonly used folders to avoid repeated lookups
+local replicatedStorage = Locations.Services.ReplicatedStorage
+local modulesFolder = safeWaitForChild(replicatedStorage, "Modules", 5)
+local systemsFolder = safeWaitForChild(replicatedStorage, "Systems", 5)
+local utilsFolder = safeWaitForChild(replicatedStorage, "Utils", 5)
+
+-- Cache system subfolders
+local movementSystemsFolder, characterSystemsFolder, coreSystemsFolder
+if systemsFolder then
+	movementSystemsFolder = safeWaitForChild(systemsFolder, "Movement", 3)
+	characterSystemsFolder = safeWaitForChild(systemsFolder, "Character", 3)
+	coreSystemsFolder = safeWaitForChild(systemsFolder, "Core", 3)
+end
+
+Locations.Modules = {
+	Locations = modulesFolder and modulesFolder.Locations,
+	RemoteEvents = modulesFolder and modulesFolder.RemoteEvents,
+	Config = replicatedStorage.Configs,
+	TestMode = replicatedStorage.TestMode,
+
+	-- Systems (complex logic & state management)
+	Systems = {
+		Movement = movementSystemsFolder and {
+			SlidingSystem = movementSystemsFolder.SlidingSystem,
+			SlidingBuffer = movementSystemsFolder.SlidingBuffer,
+			SlidingPhysics = movementSystemsFolder.SlidingPhysics,
+			SlidingState = movementSystemsFolder.SlidingState,
+			MovementStateManager = movementSystemsFolder.MovementStateManager,
+			MovementUtils = movementSystemsFolder.MovementUtils,
+		} or {},
+		Character = characterSystemsFolder and {
+			CharacterUtils = characterSystemsFolder.CharacterUtils,
+			CharacterLocations = characterSystemsFolder.CharacterLocations,
+			CrouchUtils = characterSystemsFolder.CrouchUtils,
+			RigRotationUtils = characterSystemsFolder.RigRotationUtils,
+		} or {},
+		Core = coreSystemsFolder and {
+			LogService = coreSystemsFolder.LogService,
+			ConfigCache = coreSystemsFolder.ConfigCache,
+			SoundManager = coreSystemsFolder.SoundManager,
+			MouseLockManager = coreSystemsFolder.MouseLockManager,
+			UserSettings = coreSystemsFolder.UserSettings,
+		} or {},
+		Round = (function()
+			local roundSystemsFolder = systemsFolder and safeWaitForChild(systemsFolder, "Round", 3)
+			return roundSystemsFolder
+					and {
+						PlayerStateManager = roundSystemsFolder.PlayerStateManager,
+						NPCStateManager = roundSystemsFolder.NPCStateManager,
+						CombinedStateManager = roundSystemsFolder.CombinedStateManager,
+					}
+				or {}
+		end)(),
+	},
+
+	-- Utils (small helper functions only)
+	Utils = utilsFolder and {
+		DebugPrint = utilsFolder.DebugPrint,
+		MathUtils = utilsFolder.MathUtils,
+		NumberUtils = utilsFolder.NumberUtils,
+		PathUtils = utilsFolder.PathUtils,
+		ServiceLoader = utilsFolder.ServiceLoader,
+		ServiceRegistry = utilsFolder.ServiceRegistry,
+		TableUtils = utilsFolder.TableUtils,
+		ConfigValidator = utilsFolder.ConfigValidator,
+		TimerUtils = utilsFolder.TimerUtils,
+		ValidationUtils = utilsFolder.ValidationUtils,
+		AsyncUtils = utilsFolder.AsyncUtils,
+		CompressionUtils = utilsFolder.CompressionUtils,
+		PartUtils = utilsFolder.PartUtils,
+		WeldUtils = utilsFolder.WeldUtils,
+		CollisionUtils = utilsFolder.CollisionUtils,
+		Sera = utilsFolder.Sera,
+		SlideDirectionDetector = utilsFolder.SlideDirectionDetector,
+		InputDisplayUtil = utilsFolder.InputDisplayUtil,
+	} or {},
+}
+
+Locations.RemoteEvents = modulesFolder and modulesFolder.RemoteEvents
+
+Locations.Assets = {}
+if isServer then
+	Locations.Assets.CharacterModels = safeWaitForChild(Locations.Services.ServerStorage, "Models", 5)
+end
+
+return Locations
