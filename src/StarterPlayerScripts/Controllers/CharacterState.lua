@@ -65,8 +65,18 @@ function CharacterState:CanUncrouch()
 	local headObstructions = workspace:GetPartsInPart(collisionHead, overlapParams)
 	local bodyObstructions = workspace:GetPartsInPart(collisionBody, overlapParams)
 
-	-- If any parts found, there's an obstruction
-	return #headObstructions == 0 and #bodyObstructions == 0
+	-- Manually filter out parts with CanCollide = false
+	local function hasCollidableObstruction(parts)
+		for _, part in ipairs(parts) do
+			if part.CanCollide then
+				return true
+			end
+		end
+		return false
+	end
+
+	-- If any collidable parts found, there's an obstruction
+	return not hasCollidableObstruction(headObstructions) and not hasCollidableObstruction(bodyObstructions)
 end
 
 function CharacterState:StartUncrouchChecking()
