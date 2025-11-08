@@ -27,7 +27,7 @@ GameplayConfig.Character = {
 	FrictionMultiplier = 0.67, -- How fast momentum decays when no input (lower = more momentum retention)
 	AirControlMultiplier = 0.35,
 	AirResistance = 0.175, -- Proportional air resistance for sliding when airborne (percentage velocity loss per second)
-	AirborneSlideDownforce = 500, -- Constant downward force applied when airborne during slide (studs/s²)
+	AirborneSlideDownforce = 100, -- Constant downward force applied when airborne during slide (studs/s²)
 
 	-- Ground detection raycast settings - tweak if characters float or sink
 	GroundRayOffset = 0.25,
