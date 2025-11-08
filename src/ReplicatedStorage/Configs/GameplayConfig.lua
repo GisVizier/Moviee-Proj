@@ -16,16 +16,16 @@ GameplayConfig.Cooldowns = {
 
 GameplayConfig.Character = {
 	-- Basic movement speeds
-	WalkSpeed = 30,
+	WalkSpeed = 25,
 	JumpPower = 45,
 
 	-- Coyote time (grace period for jumping after leaving ground)
 	CoyoteTime = 0.1, -- Seconds player can jump after leaving ground
 
 	-- Movement physics
-	MovementForce = 150, -- How fast character accelerates - higher = more responsive
-	FrictionMultiplier = 0.45, -- How fast momentum decays when no input (lower = more momentum retention)
-	AirControlMultiplier = 0.25,
+	MovementForce = 156.7, -- How fast character accelerates - higher = more responsive
+	FrictionMultiplier = .67, -- How fast momentum decays when no input (lower = more momentum retention)
+	AirControlMultiplier = 0.35,
 	AirResistance = 0.175, -- Proportional air resistance for sliding when airborne (percentage velocity loss per second)
 
 	-- Ground detection raycast settings - tweak if characters float or sink
@@ -87,17 +87,17 @@ GameplayConfig.Character = {
 
 GameplayConfig.Sliding = {
 	-- Slide physics
-	InitialVelocity = 55, -- Starting speed (increased from 40 for more impactful slide start)
+	InitialVelocity = 56.7, -- Starting speed (increased from 40 for more impactful slide start)
 	MinVelocity = 10, -- Stop when this slow
 	MaxVelocity = 130, -- Max speed (reduced from 125)
-	FrictionRate = 0.4, -- Friction (multiplier reduction per second, increased from 0.6 for faster slowdown)
+	FrictionRate = 0.67, -- Friction (multiplier reduction per second, increased from 0.6 for faster slowdown)
 
 	-- Slope physics
 	SpeedChangeRates = {
 		Forward = 0.4, -- Flat ground deceleration (increased from 0.3 for faster slowdown on flat)
-		Upward = 3, -- Going uphill (scaled by slope steepness)
+		Upward = 2.67, -- Going uphill (scaled by slope steepness)
 		Downward = 1.6, -- Going downhill acceleration (increased from 1.8 for faster downhill gain)
-		CrossSlope = 0.8, -- Going across slope
+		CrossSlope = 0.5, -- Going across slope
 	},
 	SlopeThreshold = 0.02, -- Minimum angle to detect as slope
 	SlopeSteepnessScaling = {
