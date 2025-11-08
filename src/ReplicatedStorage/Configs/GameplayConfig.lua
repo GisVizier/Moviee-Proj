@@ -16,8 +16,12 @@ GameplayConfig.Cooldowns = {
 
 GameplayConfig.Character = {
 	-- Basic movement speeds
-	WalkSpeed = 25,
+	SprintSpeed = 25, -- Sprint speed (current walk speed)
+	WalkSpeed = 15, -- Walk speed (75% of sprint, between crouch and sprint)
 	JumpPower = 45,
+
+	-- Sprint settings
+	AutoSprint = false, -- Auto-sprint when moving (PC/Controller). Mobile always auto-sprints.
 
 	-- Coyote time (grace period for jumping after leaving ground)
 	CoyoteTime = 0.1, -- Seconds player can jump after leaving ground
@@ -45,7 +49,7 @@ GameplayConfig.Character = {
 
 	-- Crouch settings
 	CrouchHeightReduction = 1.5,
-	CrouchSpeedReduction = 0.5,
+	CrouchSpeed = 10, -- Crouch speed (50% of WalkSpeed)
 
 	-- Voice chat / Bubble chat humanoid positioning
 	HeadOffset = Vector3.new(0, 2, 0), -- Offset for minimal Head part from Root

@@ -389,7 +389,18 @@ function SlidingSystem:StopSlide(transitionToCrouch, _removeVisualCrouchImmediat
 	if transitionToCrouch then
 		MovementStateManager:TransitionTo(MovementStateManager.States.Crouching)
 	else
-		MovementStateManager:TransitionTo(MovementStateManager.States.Walking)
+		-- Check if player is still holding sprint key or has auto-sprint enabled
+		local shouldRestoreSprint = false
+		if self.CharacterController then
+			local autoSprint = Config.Gameplay.Character.AutoSprint
+			shouldRestoreSprint = self.CharacterController.IsSprinting or autoSprint
+		end
+
+		if shouldRestoreSprint then
+			MovementStateManager:TransitionTo(MovementStateManager.States.Sprinting)
+		else
+			MovementStateManager:TransitionTo(MovementStateManager.States.Walking)
+		end
 	end
 
 	-- Don't clear character references during slide stop - keep them for next slide
@@ -419,8 +430,9 @@ function SlidingSystem:UpdateSlide(deltaTime)
 		return
 	end
 
-	-- Check if we're in sliding state using state manager
-	if not MovementStateManager:IsSliding() or not self.PrimaryPart then
+	-- Check if we're still sliding using internal state (don't rely on state manager during update)
+	-- The state manager can be externally modified, causing premature slide stops
+	if not self.IsSliding or not self.PrimaryPart then
 		self:StopSlide(true) -- true = automatic stop, transition to crouch
 		return
 	end

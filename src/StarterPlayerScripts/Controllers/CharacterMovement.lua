@@ -250,11 +250,14 @@ function CharacterMovement:ApplyMovement()
 
 	-- Calculate target speed based on movement state
 	local targetSpeed = nil -- nil = use default WALK_SPEED
-	if MovementStateManager:IsCrouching() then
-		-- Crouch walking uses reduced speed
-		local speedMultiplier = 1 - Config.Gameplay.Character.CrouchSpeedReduction
-		targetSpeed = Config.Gameplay.Character.WalkSpeed * speedMultiplier
+	if MovementStateManager:IsSprinting() then
+		-- Sprint uses sprint speed
+		targetSpeed = Config.Gameplay.Character.SprintSpeed
+	elseif MovementStateManager:IsCrouching() then
+		-- Crouch walking uses crouch speed
+		targetSpeed = Config.Gameplay.Character.CrouchSpeed
 	end
+	-- Walking state uses default (WalkSpeed)
 
 	local moveForce = MovementUtils:CalculateMovementForce(
 		moveVector,

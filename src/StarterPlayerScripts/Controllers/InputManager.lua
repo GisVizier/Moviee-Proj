@@ -21,6 +21,7 @@ end
 InputManager.Movement = Vector2.new(0, 0)
 InputManager.LookDelta = Vector2.new(0, 0)
 InputManager.IsJumping = false
+InputManager.IsSprinting = false
 InputManager.IsCrouching = false
 
 -- Track multiple slide inputs separately to prevent conflicts
@@ -54,6 +55,7 @@ InputManager.Callbacks = {
 	Movement = {},
 	Jump = {},
 	Look = {},
+	Sprint = {},
 	Crouch = {},
 }
 
@@ -215,10 +217,12 @@ function InputManager:UpdateCrouchState()
 			log:Debug("INPUT", "Slide inputs activated", {
 				ActiveInputs = activeInputs,
 				IsCrouching = anyCrouchPressed,
+				AllStates = self.SlideInputStates,
 			})
 		else
 			log:Debug("INPUT", "All slide inputs released", {
 				IsCrouching = anyCrouchPressed,
+				AllStates = self.SlideInputStates,
 			})
 		end
 
@@ -234,6 +238,7 @@ function InputManager:StopAllInputs()
 	self.HorizontalPriority = nil
 	self.VerticalPriority = nil
 	self.IsJumping = false
+	self.IsSprinting = false
 	self.IsCrouching = false
 
 	-- Reset all slide input states
@@ -246,6 +251,7 @@ function InputManager:StopAllInputs()
 
 	self:FireCallbacks("Movement", self.Movement)
 	self:FireCallbacks("Jump", false)
+	self:FireCallbacks("Sprint", false)
 	self:FireCallbacks("Crouch", false)
 end
 
@@ -293,6 +299,9 @@ function InputManager:SetupKeyboardMouse()
 				self.IsJumping = true
 				self:FireCallbacks("Jump", true)
 			end
+		elseif self:IsKeybind(input, "Sprint") then
+			self.IsSprinting = true
+			self:FireCallbacks("Sprint", true)
 		elseif self:IsKeybind(input, "Slide") then
 			-- Slide accepts both primary and secondary keybinds automatically
 			self.SlideInputStates.LeftShift = true
@@ -338,6 +347,9 @@ function InputManager:SetupKeyboardMouse()
 				self.IsJumping = false
 				self:FireCallbacks("Jump", false)
 			end
+		elseif self:IsKeybind(input, "Sprint") then
+			self.IsSprinting = false
+			self:FireCallbacks("Sprint", false)
 		elseif self:IsKeybind(input, "Slide") then
 			-- Slide accepts both primary and secondary keybinds automatically
 			self.SlideInputStates.LeftShift = false
@@ -491,6 +503,9 @@ function InputManager:SetupGamepad()
 				self.IsJumping = true
 				self:FireCallbacks("Jump", true)
 			end
+		elseif self:IsKeybind(input, "Sprint") then
+			self.IsSprinting = true
+			self:FireCallbacks("Sprint", true)
 		elseif self:IsKeybind(input, "Slide") then
 			self.SlideInputStates.ControllerCrouch = true
 			self:UpdateCrouchState()
@@ -519,6 +534,9 @@ function InputManager:SetupGamepad()
 				self.IsJumping = false
 				self:FireCallbacks("Jump", false)
 			end
+		elseif self:IsKeybind(input, "Sprint") then
+			self.IsSprinting = false
+			self:FireCallbacks("Sprint", false)
 		elseif self:IsKeybind(input, "Slide") then
 			self.SlideInputStates.ControllerCrouch = false
 			self:UpdateCrouchState()
@@ -588,6 +606,10 @@ function InputManager:IsJumpHeld()
 	return self.IsJumping
 end
 
+function InputManager:IsSprintHeld()
+	return self.IsSprinting
+end
+
 function InputManager:IsCrouchHeld()
 	return self.IsCrouching
 end
@@ -601,6 +623,7 @@ function InputManager:ResetInputState()
 	self.HorizontalPriority = nil
 	self.VerticalPriority = nil
 	self.IsJumping = false
+	self.IsSprinting = false
 	self.IsCrouching = false
 
 	-- Reset all slide input states
@@ -614,6 +637,7 @@ function InputManager:ResetInputState()
 	-- Fire callbacks to notify listeners of reset state
 	self:FireCallbacks("Movement", self.Movement)
 	self:FireCallbacks("Jump", false)
+	self:FireCallbacks("Sprint", false)
 	self:FireCallbacks("Crouch", false)
 
 	local log = getLogService()

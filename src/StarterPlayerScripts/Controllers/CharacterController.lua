@@ -29,6 +29,7 @@ CharacterController.Connection = nil
 CharacterController.LastGroundedTime = 0
 
 CharacterController.MovementInput = vector2_new(0, 0)
+CharacterController.IsSprinting = false
 CharacterController.IsCrouching = false
 CharacterController.WantsToUncrouch = false
 CharacterController.UncrouchCheckConnection = nil

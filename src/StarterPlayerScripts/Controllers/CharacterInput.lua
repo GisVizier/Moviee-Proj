@@ -40,8 +40,15 @@ function CharacterInput:HandleCrouch(isCrouching)
 		self.CharacterController.CharacterState:StopUncrouchChecking()
 		-- Apply uncrouch state
 		CrouchUtils:Uncrouch(self.CharacterController.Character)
-		-- Transition to walking state (visual crouch removal handled automatically)
-		MovementStateManager:TransitionTo(MovementStateManager.States.Walking)
+
+		-- Check if player is still holding sprint key or has auto-sprint enabled
+		local shouldRestoreSprint = self.CharacterController.IsSprinting or Config.Gameplay.Character.AutoSprint
+
+		if shouldRestoreSprint then
+			MovementStateManager:TransitionTo(MovementStateManager.States.Sprinting)
+		else
+			MovementStateManager:TransitionTo(MovementStateManager.States.Walking)
+		end
 	end
 end
 
@@ -80,8 +87,8 @@ function CharacterInput:HandleSlideInput(isCrouching)
 			})
 		end
 	else
-		-- Stop slide when crouch is released and check clearance before removing visual crouch
-		if MovementStateManager:IsSliding() then
+		-- Stop slide when crouch is released - use internal state to avoid race conditions
+		if SlidingSystem.IsSliding then
 			-- Check clearance first before stopping slide
 			if
 				CrouchUtils:IsVisuallycrouched(self.CharacterController.Character)
@@ -110,8 +117,8 @@ function CharacterInput:HandleCrouchWithSlidePriority(isCrouching)
 		local currentTime = tick()
 		local timeSinceLastCrouch = currentTime - self.CharacterController.LastCrouchTime
 
-		-- Check if player is in walking state (for slide priority) - no movement speed dependency
-		local isInWalkingState = MovementStateManager:GetCurrentState() == MovementStateManager.States.Walking
+		-- Check if player is sprinting (required for sliding)
+		local isSprinting = MovementStateManager:IsSprinting()
 		local hasMovementInput = self.CharacterController.MovementInput.Magnitude > 0
 
 		-- Check cooldown status BEFORE applying new cooldown (use original time)
@@ -128,7 +135,7 @@ function CharacterInput:HandleCrouchWithSlidePriority(isCrouching)
 				CurrentTime = string.format("%.3f", currentTime),
 				SlideEndTime = string.format("%.3f", SlidingSystem.LastSlideEndTime),
 				IsGrounded = self.CharacterController.IsGrounded,
-				IsInWalkingState = isInWalkingState,
+				IsSprinting = isSprinting,
 			})
 		end
 
@@ -142,8 +149,8 @@ function CharacterInput:HandleCrouchWithSlidePriority(isCrouching)
 		local timeSinceLastSlide = tick() - SlidingSystem.LastSlideEndTime
 		local isLikelyTryingToCrouchAfterSlide = timeSinceLastSlide < 0.5 and timeSinceLastCrouch < 0.3
 
-		-- Slide decision: ONLY when in walking state AND have movement input AND not trying to crouch after recent slide
-		if isInWalkingState and hasMovementInput and not isLikelyTryingToCrouchAfterSlide then
+		-- Slide decision: ONLY when sprinting AND have movement input AND not trying to crouch after recent slide
+		if isSprinting and hasMovementInput and not isLikelyTryingToCrouchAfterSlide then
 			-- Try to start regular slide
 			local canSlide, reason = SlidingSystem:CanStartSlide(
 				self.CharacterController.MovementInput,
@@ -175,8 +182,8 @@ function CharacterInput:HandleCrouchWithSlidePriority(isCrouching)
 			end
 		end
 
-		-- Check for slide buffering if airborne and have movement input
-		if not self.CharacterController.IsGrounded and hasMovementInput then
+		-- Check for slide buffering if airborne, sprinting, and have movement input
+		if not self.CharacterController.IsGrounded and isSprinting and hasMovementInput then
 			-- Try to buffer regular slide
 			local canBuffer, reason = SlidingSystem:CanBufferSlide(
 				self.CharacterController.MovementInput,
@@ -210,8 +217,9 @@ function CharacterInput:HandleCrouchWithSlidePriority(isCrouching)
 		-- No slide possible - fall back to regular crouch behavior
 		self:HandleCrouch(isCrouching)
 	else
-		-- Crouch input released
-		if MovementStateManager:IsSliding() then
+		-- Crouch input released - ONLY process if actually sliding or buffering
+		-- This prevents race conditions where input state flickers
+		if SlidingSystem.IsSliding then
 			-- Check clearance first before stopping slide
 			if
 				CrouchUtils:IsVisuallycrouched(self.CharacterController.Character)
@@ -231,8 +239,9 @@ function CharacterInput:HandleCrouchWithSlidePriority(isCrouching)
 			SlidingSystem:CancelSlideBuffer("Crouch input released during buffer")
 			-- Transfer slide cooldown to crouch so it still applies
 			SlidingSystem:TransferSlideCooldownToCrouch(self.CharacterController)
-		else
-			-- Normal crouch release behavior
+		elseif MovementStateManager:IsCrouching() then
+			-- Only handle normal crouch release if we're actually in crouch state
+			-- This prevents processing spurious input releases during slides
 			self:HandleCrouch(isCrouching)
 		end
 	end

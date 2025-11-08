@@ -155,8 +155,18 @@ function SlidingBuffer:CancelSlideBuffer(reason)
 		RemoteEvents:FireServer("CrouchStateChanged", false)
 	end
 
-	-- Transition to Walking state
-	MovementStateManager:TransitionTo(MovementStateManager.States.Walking)
+	-- Transition to appropriate state (restore sprint if still held)
+	local shouldRestoreSprint = false
+	if self.SlidingSystem.CharacterController then
+		local autoSprint = Config.Gameplay.Character.AutoSprint
+		shouldRestoreSprint = self.SlidingSystem.CharacterController.IsSprinting or autoSprint
+	end
+
+	if shouldRestoreSprint then
+		MovementStateManager:TransitionTo(MovementStateManager.States.Sprinting)
+	else
+		MovementStateManager:TransitionTo(MovementStateManager.States.Walking)
+	end
 
 	-- Reset airborne tracking and wall detection
 	self.SlidingSystem.IsAirborne = false

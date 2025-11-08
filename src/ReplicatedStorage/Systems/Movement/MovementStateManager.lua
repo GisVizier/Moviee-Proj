@@ -3,6 +3,7 @@ local MovementStateManager = {}
 -- Movement states
 MovementStateManager.States = {
 	Walking = "Walking",
+	Sprinting = "Sprinting",
 	Crouching = "Crouching",
 	Sliding = "Sliding",
 }
@@ -23,8 +24,9 @@ MovementStateManager.GroundedChangeCallbacks = {}
 -- State priority (higher number = higher priority)
 local STATE_PRIORITIES = {
 	[MovementStateManager.States.Walking] = 1,
-	[MovementStateManager.States.Crouching] = 2,
-	[MovementStateManager.States.Sliding] = 3,
+	[MovementStateManager.States.Sprinting] = 2,
+	[MovementStateManager.States.Crouching] = 3,
+	[MovementStateManager.States.Sliding] = 4,
 }
 
 function MovementStateManager:GetCurrentState()
@@ -47,12 +49,18 @@ function MovementStateManager:CanTransitionTo(newState)
 	-- Special cases for lower priority transitions
 	if
 		self.CurrentState == self.States.Sliding
-		and (newState == self.States.Walking or newState == self.States.Crouching)
+		and (newState == self.States.Walking or newState == self.States.Sprinting or newState == self.States.Crouching)
 	then
-		-- Sliding can exit to walking or crouching when slide ends
+		-- Sliding can exit to walking, sprinting, or crouching when slide ends
 		return true
-	elseif self.CurrentState == self.States.Crouching and newState == self.States.Walking then
-		-- Crouching can exit to walking
+	elseif
+		self.CurrentState == self.States.Crouching
+		and (newState == self.States.Walking or newState == self.States.Sprinting)
+	then
+		-- Crouching can exit to walking or sprinting
+		return true
+	elseif self.CurrentState == self.States.Sprinting and newState == self.States.Walking then
+		-- Sprinting can exit to walking when sprint key released
 		return true
 	end
 
@@ -141,6 +149,10 @@ end
 
 function MovementStateManager:IsWalking()
 	return self:IsInState(self.States.Walking)
+end
+
+function MovementStateManager:IsSprinting()
+	return self:IsInState(self.States.Sprinting)
 end
 
 function MovementStateManager:IsCrouching()

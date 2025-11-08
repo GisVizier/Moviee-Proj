@@ -100,7 +100,15 @@ function CharacterState:StartUncrouchChecking()
 		-- Try to uncrouch
 		if self:CanUncrouch() then
 			CrouchUtils:Uncrouch(self.CharacterController.Character)
-			MovementStateManager:TransitionTo(MovementStateManager.States.Walking)
+
+			-- Check if player is still holding sprint key or has auto-sprint enabled
+			local shouldRestoreSprint = self.CharacterController.IsSprinting or Config.Gameplay.Character.AutoSprint
+
+			if shouldRestoreSprint then
+				MovementStateManager:TransitionTo(MovementStateManager.States.Sprinting)
+			else
+				MovementStateManager:TransitionTo(MovementStateManager.States.Walking)
+			end
 			-- Visual crouch removal now handled automatically by MovementStateManager
 			self:StopUncrouchChecking()
 		end

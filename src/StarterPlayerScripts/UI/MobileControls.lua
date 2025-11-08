@@ -42,6 +42,7 @@ MobileControls.ActiveTouches = {
 MobileControls.Callbacks = {
 	Movement = {},
 	Jump = {},
+	Sprint = {},
 	Crouch = {},
 	Camera = {},
 	Hit = {},
@@ -54,8 +55,12 @@ function MobileControls:Init()
 
 	self:SetupMenuDetection()
 	self:CreateMobileUI()
+
+	-- Mobile always auto-sprints (no manual sprint button)
+	self:FireCallbacks("Sprint", true)
+
 	local log = getLogService()
-	log:Debug("MOBILE_UI", "MobileControls initialized")
+	log:Debug("MOBILE_UI", "MobileControls initialized with auto-sprint enabled")
 end
 
 function MobileControls:SetupMenuDetection()

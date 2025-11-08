@@ -138,6 +138,11 @@ function CharacterSetup:ConnectToInputs(inputManager, cameraController)
 		end
 	end)
 
+	self.CharacterController.InputManager:ConnectToInput("Sprint", function(isSprinting)
+		self.CharacterController.IsSprinting = isSprinting
+		self:HandleSprint(isSprinting)
+	end)
+
 	self.CharacterController.InputManager:ConnectToInput("Crouch", function(isCrouching)
 		self.CharacterController.IsCrouching = isCrouching
 		-- Handle crouch input with slide prioritization logic
@@ -147,6 +152,27 @@ function CharacterSetup:ConnectToInputs(inputManager, cameraController)
 	-- Mark inputs as connected to prevent duplicates
 	self.CharacterController.InputsConnected = true
 	LogService:Info("CHARACTER", "Input connections established successfully")
+end
+
+function CharacterSetup:HandleSprint(isSprinting)
+	if not self.CharacterController.Character then
+		return
+	end
+
+	-- Check auto-sprint setting
+	local autoSprint = Config.Gameplay.Character.AutoSprint
+
+	if isSprinting or autoSprint then
+		-- Only sprint if in walking state (can't sprint while crouching/sliding)
+		if MovementStateManager:IsWalking() then
+			MovementStateManager:TransitionTo(MovementStateManager.States.Sprinting)
+		end
+	else
+		-- Return to walking if currently sprinting and sprint key released
+		if MovementStateManager:IsSprinting() then
+			MovementStateManager:TransitionTo(MovementStateManager.States.Walking)
+		end
+	end
 end
 
 function CharacterSetup:OnCharacterSpawned(character)
@@ -590,6 +616,7 @@ function CharacterSetup:CleanupCharacter()
 	self.CharacterController.RaycastParams = nil
 	self.CharacterController.IsGrounded = false
 	self.CharacterController.WasGrounded = false
+	self.CharacterController.IsSprinting = false
 	self.CharacterController.IsCrouching = false
 	self.CharacterController.JumpExecutedThisInput = false
 	self.CharacterController.LastGroundedTime = 0
