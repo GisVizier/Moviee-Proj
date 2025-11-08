@@ -604,9 +604,8 @@ function AnimationController:PlayIdleAnimation(animationName)
 	-- Play new idle animation if not already playing
 	if not track.IsPlaying then
 		local animData = Config.Animation.Animations[animationName]
-		track:Play(animData.FadeInTime, animData.Weight)
+		self:PlayTrack(track, animData.FadeInTime, animData.Weight, animationName)
 		self.CurrentIdleAnimation = track
-		self:SetCurrentAnimation(animationName) -- Track for replication
 
 		if TestMode.Logging.LogAnimationSystem then
 			Log:Info("ANIMATION_CLIENT", "Playing idle animation", {
@@ -614,6 +613,7 @@ function AnimationController:PlayIdleAnimation(animationName)
 				AnimationId = animData.Id,
 				FadeInTime = animData.FadeInTime,
 				Weight = animData.Weight,
+				LocalPlaybackDisabled = Config.Animation.Replication.DisableLocalPlayback,
 			})
 			self:LogCurrentAnimationState()
 		end
@@ -633,13 +633,17 @@ function AnimationController:PlayActionAnimation(animationName)
 
 	-- Action animations don't stop state/idle animations, they play on top
 	local animData = Config.Animation.Animations[animationName]
-	track:Play(animData.FadeInTime, animData.Weight)
-	self:SetCurrentAnimation(animationName) -- Track for replication
+	self:PlayTrack(track, animData.FadeInTime, animData.Weight, animationName)
 
 	Log:Debug("ANIMATION_CLIENT", "Playing action animation", { Animation = animationName })
 end
 
 function AnimationController:StopAllLocalAnimations()
+	-- Early return if local playback is disabled (no tracks playing)
+	if Config.Animation.Replication.DisableLocalPlayback then
+		return
+	end
+
 	for _, track in pairs(self.LocalAnimationTracks) do
 		if track.IsPlaying then
 			track:Stop()
@@ -1086,10 +1090,9 @@ function AnimationController:PlayAirborneAnimation(animationName, forceVariantIn
 	-- Play new airborne animation if not already playing
 	if not track.IsPlaying then
 		local animData = Config.Animation.Animations[animationName]
-		track:Play(animData.FadeInTime, animData.Weight)
+		self:PlayTrack(track, animData.FadeInTime, animData.Weight, animationName)
 		self.CurrentAirborneAnimation = track
 		self.LastAirborneAnimationTime = tick() -- Track start time for grace period (Edge Case Fix #1)
-		self:SetCurrentAnimation(animationName) -- Track for replication
 
 		if animationName == "JumpCancel" and TestMode.Logging.LogAnimationSystem then
 			Log:Info("ANIMATION_CLIENT", "JUMP CANCEL: Animation started playing", {
@@ -1099,6 +1102,7 @@ function AnimationController:PlayAirborneAnimation(animationName, forceVariantIn
 				FadeOutTime = animData.FadeOutTime,
 				IsLoop = animData.Loop,
 				SelectedVariant = selectedIndex,
+				LocalPlaybackDisabled = Config.Animation.Replication.DisableLocalPlayback,
 			})
 			self:LogCurrentAnimationState()
 		elseif TestMode.Logging.LogAnimationSystem then
@@ -1108,6 +1112,7 @@ function AnimationController:PlayAirborneAnimation(animationName, forceVariantIn
 				SelectedVariant = selectedIndex,
 				FadeInTime = animData.FadeInTime,
 				Weight = animData.Weight,
+				LocalPlaybackDisabled = Config.Animation.Replication.DisableLocalPlayback,
 			})
 			self:LogCurrentAnimationState()
 		end
