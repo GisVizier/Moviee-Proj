@@ -497,6 +497,18 @@ function SlidingSystem:UpdateSlide(deltaTime)
 			self.SlideVelocity = self.SlideVelocity * (1 - airResistance * cappedDeltaTime)
 		end
 
+		-- Apply constant downward force to make airborne slides less floaty
+		local currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+		local downforce = Config.Gameplay.Character.AirborneSlideDownforce or 50
+		local newYVelocity = currentVelocity.Y - (downforce * cappedDeltaTime)
+
+		-- Preserve horizontal velocity, only modify vertical
+		self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(
+			currentVelocity.X,
+			newYVelocity,
+			currentVelocity.Z
+		)
+
 		-- Update character rotation to face slide direction
 		self:UpdateSlideRotation()
 
