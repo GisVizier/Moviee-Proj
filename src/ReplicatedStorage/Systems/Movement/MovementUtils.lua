@@ -521,11 +521,13 @@ function MovementUtils:UpdateStandingFriction(character, primaryPart, raycastPar
 	end
 
 	local minSlopeAngle = Config.Gameplay.Character.StandingFriction.MinSlopeAngle
-	local targetFriction = 0
+	local idleFriction = Config.Gameplay.Character.StandingFriction.IdleFriction
+	local slopeFriction = Config.Gameplay.Character.StandingFriction.SlopeFriction
+	local targetFriction = idleFriction -- Default to idle friction when standing still
 
-	-- Apply friction if on a slope
+	-- Apply slope friction if on a slope
 	if slopeDegrees >= minSlopeAngle then
-		targetFriction = Config.Gameplay.Character.StandingFriction.FrictionValue
+		targetFriction = slopeFriction
 	end
 
 	-- Update friction on all character parts

@@ -35,10 +35,11 @@ GameplayConfig.Character = {
 	-- Slope restrictions
 	MaxWalkableSlopeAngle = 45, -- Maximum slope angle in degrees that can be walked on
 
-	-- Standing friction on slopes (prevents sliding when idle)
+	-- Standing friction (prevents sliding when idle)
 	StandingFriction = {
-		MinSlopeAngle = 1, -- Minimum slope angle (degrees) to apply friction
-		FrictionValue = 1, -- Friction applied to character parts when standing on a slope
+		IdleFriction = 0.5, -- Friction applied when standing still on flat ground
+		MinSlopeAngle = 1, -- Minimum slope angle (degrees) to apply slope friction
+		SlopeFriction = 1, -- Friction applied to character parts when standing on a slope
 	},
 
 	-- Crouch settings
