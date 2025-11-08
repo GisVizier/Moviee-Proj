@@ -12,6 +12,7 @@ local Config = require(Locations.Modules.Config)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
 local MovementStateManager = require(Locations.Modules.Systems.Movement.MovementStateManager)
 local SlidingSystem = require(Locations.Modules.Systems.Movement.SlidingSystem)
+local WallJumpUtils = require(Locations.Modules.Systems.Movement.WallJumpUtils)
 local TestMode = require(Locations.Modules.TestMode)
 local RemoteEvents = require(Locations.Modules.RemoteEvents)
 

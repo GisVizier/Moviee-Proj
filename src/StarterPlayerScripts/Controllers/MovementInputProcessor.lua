@@ -8,6 +8,7 @@ local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
 local MovementStateManager = require(Locations.Modules.Systems.Movement.MovementStateManager)
 local SlidingSystem = require(Locations.Modules.Systems.Movement.SlidingSystem)
 local MovementUtils = require(Locations.Modules.Systems.Movement.MovementUtils)
+local WallJumpUtils = require(Locations.Modules.Systems.Movement.WallJumpUtils)
 local Config = require(Locations.Modules.Config)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
 local TestMode = require(Locations.Modules.TestMode)
@@ -45,32 +46,33 @@ function MovementInputProcessor:OnJumpPressed()
 		})
 	end
 
-	-- Immediate grounded/coyote time check for PC/Controller (but allow jump cancels during active slides only)
+	-- Immediate grounded/coyote time check for PC/Controller (but allow jump cancels during active slides and wall jumps)
+	-- NOTE: We allow airborne jumps to pass through for wall jump detection
 	if self.CharacterController and self.CharacterController.InputManager then
 		local inputMode = self.CharacterController.InputManager.InputMode
 		if (inputMode == "PC" or inputMode == "Controller") and not self.CharacterController:IsInCoyoteTime() then
-			-- Only allow if we're in an ACTIVE sliding state (for jump cancel) - NOT buffered slides
-			if not MovementStateManager:IsSliding() then
+			-- Only allow if we're in an ACTIVE sliding state (for jump cancel)
+			-- OR if wall jumping is enabled (for wall jump detection)
+			-- NOTE: We removed the early rejection here to allow wall jump attempts
+			if MovementStateManager:IsSliding() then
+				if TestMode.Logging.LogSlidingSystem then
+					LogService:Info("INPUT", "Jump input allowed for jump cancel while airborne", {
+						InputMode = inputMode,
+						IsGrounded = self.CharacterController.IsGrounded,
+						CurrentState = MovementStateManager:GetCurrentState(),
+					})
+				end
+			else
+				-- Not sliding and not in coyote time - might be wall jump attempt
+				-- Let it pass through to ProcessJumpInput which will handle wall jump logic
 				if TestMode.Logging.LogSlidingSystem then
 					local timeSinceGrounded = tick() - self.CharacterController.LastGroundedTime
-					LogService:Info("INPUT", "Jump input rejected - not in coyote time and not sliding", {
+					LogService:Info("INPUT", "Jump input while airborne - will check for wall jump", {
 						InputMode = inputMode,
 						IsGrounded = self.CharacterController.IsGrounded,
 						IsInCoyoteTime = self.CharacterController:IsInCoyoteTime(),
 						TimeSinceGrounded = timeSinceGrounded,
 						CoyoteTimeWindow = Config.Gameplay.Character.CoyoteTime,
-						CurrentState = MovementStateManager:GetCurrentState(),
-					})
-				end
-				-- Clear jump state immediately - don't process
-				self.JumpPressed = false
-				self.JumpExecuted = false
-				return
-			else
-				if TestMode.Logging.LogSlidingSystem then
-					LogService:Info("INPUT", "Jump input allowed for jump cancel while airborne", {
-						InputMode = inputMode,
-						IsGrounded = self.CharacterController.IsGrounded,
 						CurrentState = MovementStateManager:GetCurrentState(),
 					})
 				end
@@ -251,13 +253,43 @@ function MovementInputProcessor:HandleNormalJump()
 			end
 		end
 	else
+		-- Not grounded or in coyote time - try wall jump
+		self:HandleWallJump()
+	end
+end
+
+function MovementInputProcessor:HandleWallJump()
+	print("[INPUT] HandleWallJump called - player pressed jump while airborne")
+
+	if TestMode.Logging.LogSlidingSystem then
+		LogService:Debug("INPUT", "Normal jump not available, attempting wall jump", {
+			IsGrounded = self.CharacterController.IsGrounded,
+			TimeSinceGrounded = tick() - self.CharacterController.LastGroundedTime,
+		})
+	end
+
+	-- Attempt wall jump (pass full camera angles for 3D direction)
+	local cameraAngles = self.CharacterController.LastCameraAngles or Vector2.new(0, 0)
+	local wallJumpSucceeded, wallData = WallJumpUtils:AttemptWallJump(
+		self.CharacterController.Character,
+		self.CharacterController.PrimaryPart,
+		self.CharacterController.RaycastParams,
+		cameraAngles
+	)
+
+	-- Always mark as executed after wall jump attempt to prevent holding button from spamming attempts
+	self:MarkJumpExecuted()
+
+	if wallJumpSucceeded then
 		if TestMode.Logging.LogSlidingSystem then
-			local timeSinceGrounded = tick() - self.CharacterController.LastGroundedTime
-			LogService:Debug("INPUT", "Normal jump skipped - not in coyote time", {
-				IsGrounded = self.CharacterController.IsGrounded,
-				TimeSinceGrounded = timeSinceGrounded,
-				CoyoteTimeWindow = Config.Gameplay.Character.CoyoteTime,
+			LogService:Info("INPUT", "Wall jump executed successfully", {
+				WallDistance = wallData and wallData.Distance or nil,
+				WallPart = wallData and wallData.Part.Name or nil,
 			})
+		end
+	else
+		if TestMode.Logging.LogSlidingSystem then
+			LogService:Debug("INPUT", "Wall jump failed - no wall detected or requirements not met")
 		end
 	end
 end

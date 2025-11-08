@@ -156,6 +156,7 @@ Locations.Modules = {
 			SlidingState = movementSystemsFolder.SlidingState,
 			MovementStateManager = movementSystemsFolder.MovementStateManager,
 			MovementUtils = movementSystemsFolder.MovementUtils,
+			WallJumpUtils = movementSystemsFolder.WallJumpUtils,
 		} or {},
 		Character = characterSystemsFolder and {
 			CharacterUtils = characterSystemsFolder.CharacterUtils,

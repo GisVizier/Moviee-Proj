@@ -26,6 +26,19 @@ GameplayConfig.Character = {
 	-- Coyote time (grace period for jumping after leaving ground)
 	CoyoteTime = 0.1, -- Seconds player can jump after leaving ground
 
+	-- Wall jump settings
+	WallJump = {
+		Enabled = true, -- Enable/disable wall jumping
+		VerticalBoost = 40, -- Vertical velocity applied on wall jump (studs/s)
+		HorizontalBoost = 55, -- Horizontal velocity in camera direction (studs/s)
+		WallPushForce = 30, -- How much to push away from the wall (studs/s)
+		WallDetectionDistance = 5, -- How far to raycast for walls (studs) - increased for better detection
+		MinWallAngle = 50, -- Minimum degrees from vertical to be considered a wall - lowered to allow more surfaces
+		RequireAirborne = true, -- Require player to be airborne (not grounded)
+		ExcludeDuringSlide = true, -- Prevent wall jumping during slide state
+		Cooldown = 0.75, -- Cooldown between wall jumps (seconds) - can do multiple in air if cooldown allows
+	},
+
 	-- Movement physics
 	MovementForce = 156.7, -- How fast character accelerates - higher = more responsive
 	FrictionMultiplier = 0.67, -- How fast momentum decays when no input (lower = more momentum retention)
