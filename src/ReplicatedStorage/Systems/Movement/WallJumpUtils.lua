@@ -27,8 +27,11 @@ local MovementStateManager = require(Locations.Modules.Systems.Movement.Movement
 		local success = WallJumpUtils:AttemptWallJump(character, primaryPart, raycastParams, cameraYAngle)
 ]]
 
--- Cooldown tracking
-WallJumpUtils.LastWallJumpTime = 0
+-- Charge system tracking
+WallJumpUtils.RemainingCharges = 3 -- Start with full charges
+WallJumpUtils.LastChargeUseTime = 0 -- When the last charge was used
+WallJumpUtils.CooldownActive = false -- Whether cooldown is currently active
+WallJumpUtils.HasResetThisLanding = true -- Track if charges were already reset this landing
 
 --[[
 	Attempts to perform a wall jump
@@ -37,11 +40,12 @@ WallJumpUtils.LastWallJumpTime = 0
 	@param primaryPart - The character's primary part (Root)
 	@param raycastParams - RaycastParams for wall detection
 	@param cameraAngles - Vector2(yaw, pitch) in degrees from CameraController
+	@param characterController - Character controller for accessing sprint state (optional)
 
 	@return success (boolean) - True if wall jump was executed, false otherwise
 	@return wallData (table or nil) - Wall detection data if wall was found
 ]]
-function WallJumpUtils:AttemptWallJump(character, primaryPart, raycastParams, cameraAngles)
+function WallJumpUtils:AttemptWallJump(character, primaryPart, raycastParams, cameraAngles, characterController)
 	-- Check if wall jumping is enabled
 	if not Config.Gameplay.Character.WallJump.Enabled then
 		print("[WALL_JUMP] Wall jumping is disabled in config")
@@ -63,17 +67,36 @@ function WallJumpUtils:AttemptWallJump(character, primaryPart, raycastParams, ca
 
 	print("[WALL_JUMP] AttemptWallJump called - starting validation")
 
-	-- Check cooldown
+	-- Check charge system
 	local currentTime = tick()
-	local timeSinceLastWallJump = currentTime - self.LastWallJumpTime
-	if timeSinceLastWallJump < Config.Gameplay.Character.WallJump.Cooldown then
-		print("[WALL_JUMP] On cooldown:", timeSinceLastWallJump, "/", Config.Gameplay.Character.WallJump.Cooldown)
-		if TestMode.Logging.LogSlidingSystem then
-			LogService:Debug("WALL_JUMP", "Wall jump on cooldown", {
-				TimeSinceLastWallJump = timeSinceLastWallJump,
-				CooldownRequired = Config.Gameplay.Character.WallJump.Cooldown,
-			})
+	local config = Config.Gameplay.Character.WallJump
+
+	-- If on cooldown, check if it's expired and we can refill charges
+	if self.CooldownActive then
+		local timeSinceCooldownStart = currentTime - self.LastChargeUseTime
+		if timeSinceCooldownStart >= config.Cooldown then
+			-- Cooldown expired, refill all charges
+			self.RemainingCharges = config.MaxCharges
+			self.CooldownActive = false
+			print("[WALL_JUMP] Cooldown expired - charges refilled to", self.RemainingCharges)
+		else
+			-- Still on cooldown
+			print("[WALL_JUMP] On cooldown:", timeSinceCooldownStart, "/", config.Cooldown, "- No charges available")
+			if TestMode.Logging.LogSlidingSystem then
+				LogService:Debug("WALL_JUMP", "Wall jump on cooldown", {
+					TimeSinceCooldown = timeSinceCooldownStart,
+					CooldownRequired = config.Cooldown,
+					RemainingCharges = self.RemainingCharges,
+				})
+			end
+			return false, nil
 		end
+	end
+
+	-- Check if we have charges available
+	if self.RemainingCharges <= 0 then
+		print("[WALL_JUMP] No charges remaining - activating cooldown")
+		self.CooldownActive = true
 		return false, nil
 	end
 
@@ -88,6 +111,21 @@ function WallJumpUtils:AttemptWallJump(character, primaryPart, raycastParams, ca
 			})
 		end
 		return false, nil
+	end
+
+	-- Check if player is sprinting (wall jump requires sprint)
+	if Config.Gameplay.Character.WallJump.RequireSprinting then
+		local isSprinting = characterController and characterController.IsSprinting or false
+		print("[WALL_JUMP] Sprint check:", isSprinting, "RequireSprinting:", Config.Gameplay.Character.WallJump.RequireSprinting)
+		if not isSprinting then
+			print("[WALL_JUMP] Rejected - player is not sprinting")
+			if TestMode.Logging.LogSlidingSystem then
+				LogService:Debug("WALL_JUMP", "Wall jump requires sprinting", {
+					IsSprinting = isSprinting,
+				})
+			end
+			return false, nil
+		end
 	end
 
 	-- Check if player is in sliding state (wall jump disabled during slide)
@@ -166,10 +204,18 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles)
 	-- Apply velocity
 	primaryPart.AssemblyLinearVelocity = newVelocity
 
-	-- Update cooldown
-	self.LastWallJumpTime = tick()
+	-- Consume a charge
+	self.RemainingCharges = self.RemainingCharges - 1
+	self.LastChargeUseTime = tick()
+	self.HasResetThisLanding = false -- Mark that we've used a charge, allow reset on next landing
 
-	print("[WALL_JUMP] ✓ WALL JUMP EXECUTED! NewVelocity:", newVelocity, "Wall:", wallData.Part.Name)
+	-- If this was the last charge, activate cooldown
+	if self.RemainingCharges <= 0 then
+		self.CooldownActive = true
+		print("[WALL_JUMP] ✓ WALL JUMP EXECUTED! Used last charge - cooldown active. NewVelocity:", newVelocity, "Wall:", wallData.Part.Name)
+	else
+		print("[WALL_JUMP] ✓ WALL JUMP EXECUTED! Charges remaining:", self.RemainingCharges, "NewVelocity:", newVelocity, "Wall:", wallData.Part.Name)
+	end
 
 	-- Trigger jump animation
 	local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
@@ -193,6 +239,8 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles)
 			VerticalVelocity = verticalVelocity,
 			PreviousVelocity = currentVelocity,
 			NewVelocity = newVelocity,
+			RemainingCharges = self.RemainingCharges,
+			CooldownActive = self.CooldownActive,
 		})
 	end
 end
@@ -293,6 +341,23 @@ function WallJumpUtils:IsCharacterGrounded(character, primaryPart, raycastParams
 	local ray = workspace:Raycast(rayOrigin, rayDirection * rayDistance, raycastParams)
 
 	return ray ~= nil
+end
+
+--[[
+	Resets wall jump charges when landing on the ground
+	This should be called when the character becomes grounded
+]]
+function WallJumpUtils:ResetCharges()
+	-- Only reset once per landing to prevent spam
+	if self.HasResetThisLanding then
+		return
+	end
+
+	local config = Config.Gameplay.Character.WallJump
+	self.RemainingCharges = config.MaxCharges
+	self.CooldownActive = false
+	self.HasResetThisLanding = true
+	print("[WALL_JUMP] Charges reset - player landed. Full charges:", self.RemainingCharges)
 end
 
 return WallJumpUtils

@@ -205,6 +205,9 @@ function CharacterMovement:CheckGrounded()
 	-- Update coyote time tracking
 	if self.CharacterController.IsGrounded then
 		self.CharacterController.LastGroundedTime = tick()
+
+		-- Reset wall jump charges when landing
+		WallJumpUtils:ResetCharges()
 	end
 
 	-- Detect landing after jump for slide buffering (only if we have a recorded jump)

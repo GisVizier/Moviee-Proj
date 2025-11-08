@@ -29,14 +29,16 @@ GameplayConfig.Character = {
 	-- Wall jump settings
 	WallJump = {
 		Enabled = true, -- Enable/disable wall jumping
-		VerticalBoost = 40, -- Vertical velocity applied on wall jump (studs/s)
-		HorizontalBoost = 55, -- Horizontal velocity in camera direction (studs/s)
-		WallPushForce = 30, -- How much to push away from the wall (studs/s)
+		VerticalBoost = 50, -- Vertical velocity applied on wall jump (studs/s)
+		HorizontalBoost = 45, -- Horizontal velocity in camera direction (studs/s)
+		WallPushForce = 35, -- How much to push away from the wall (studs/s)
 		WallDetectionDistance = 5, -- How far to raycast for walls (studs) - increased for better detection
 		MinWallAngle = 50, -- Minimum degrees from vertical to be considered a wall - lowered to allow more surfaces
 		RequireAirborne = true, -- Require player to be airborne (not grounded)
+		RequireSprinting = true, -- Require player to be sprinting to wall jump
 		ExcludeDuringSlide = true, -- Prevent wall jumping during slide state
-		Cooldown = 0.75, -- Cooldown between wall jumps (seconds) - can do multiple in air if cooldown allows
+		MaxCharges = 3, -- Number of wall jumps allowed before cooldown
+		Cooldown = 0.75, -- Cooldown after using all charges (seconds)
 	},
 
 	-- Movement physics

@@ -268,13 +268,14 @@ function MovementInputProcessor:HandleWallJump()
 		})
 	end
 
-	-- Attempt wall jump (pass full camera angles for 3D direction)
+	-- Attempt wall jump (pass full camera angles for 3D direction and character controller for sprint check)
 	local cameraAngles = self.CharacterController.LastCameraAngles or Vector2.new(0, 0)
 	local wallJumpSucceeded, wallData = WallJumpUtils:AttemptWallJump(
 		self.CharacterController.Character,
 		self.CharacterController.PrimaryPart,
 		self.CharacterController.RaycastParams,
-		cameraAngles
+		cameraAngles,
+		self.CharacterController
 	)
 
 	-- Always mark as executed after wall jump attempt to prevent holding button from spamming attempts
