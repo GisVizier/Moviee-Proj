@@ -13,7 +13,7 @@ local MovementUtils = require(Locations.Modules.Systems.Movement.MovementUtils)
 local RigRotationState = {} -- [character] = { CurrentTilt = 0, TargetTilt = 0, UpdateConnection = nil }
 
 -- Calculate target tilt angle based on slope and slide direction
-function RigRotationUtils:CalculateTargetTilt(character, primaryPart, slideDirection, raycastParams)
+function RigRotationUtils:CalculateTargetTilt(character, primaryPart, slideDirection, raycastParams, cameraDirection)
 	if not Config.Gameplay.Character.RigRotation.Enabled then
 		return 0
 	end
@@ -24,7 +24,7 @@ function RigRotationUtils:CalculateTargetTilt(character, primaryPart, slideDirec
 
 	-- Handle airborne rotation differently
 	if not isGrounded then
-		return self:CalculateAirborneTilt(primaryPart)
+		return self:CalculateAirborneTilt(primaryPart, slideDirection, cameraDirection)
 	end
 
 	-- Check if slope is steep enough to warrant rotation
@@ -65,11 +65,21 @@ function RigRotationUtils:CalculateTargetTilt(character, primaryPart, slideDirec
 	-- Negative tilt = lean forward (downhill), Positive tilt = lean backward (uphill)
 	local targetTilt = -tiltAmount * math.sign(directionDot)
 
+	-- FIX: Invert tilt for backward slides (when character faces opposite of slide direction)
+	if cameraDirection then
+		local SlideDirectionDetector = require(Locations.Modules.Utils.SlideDirectionDetector)
+		local isBackwardSlide = SlideDirectionDetector:ShouldFaceCamera(cameraDirection, slideDirection)
+		if isBackwardSlide then
+			-- Invert the tilt so downhill looks correct when facing backward
+			targetTilt = -targetTilt
+		end
+	end
+
 	return targetTilt
 end
 
 -- Calculate airborne tilt based on vertical velocity
-function RigRotationUtils:CalculateAirborneTilt(primaryPart)
+function RigRotationUtils:CalculateAirborneTilt(primaryPart, slideDirection, cameraDirection)
 	local airborneConfig = Config.Gameplay.Character.RigRotation.Airborne
 	if not airborneConfig.Enabled then
 		return 0
@@ -96,11 +106,21 @@ function RigRotationUtils:CalculateAirborneTilt(primaryPart)
 	-- Apply tilt: positive velocity = backward tilt, negative velocity = forward tilt
 	local targetTilt = normalizedVelocity * maxTiltAngle
 
+	-- FIX: Invert tilt for backward slides (when character faces opposite of slide direction)
+	if cameraDirection and slideDirection then
+		local SlideDirectionDetector = require(Locations.Modules.Utils.SlideDirectionDetector)
+		local isBackwardSlide = SlideDirectionDetector:ShouldFaceCamera(cameraDirection, slideDirection)
+		if isBackwardSlide then
+			-- Invert the tilt so airborne tilt looks correct when facing backward
+			targetTilt = -targetTilt
+		end
+	end
+
 	return targetTilt
 end
 
 -- Update rig rotation for a character (called each frame during slides)
-function RigRotationUtils:UpdateRigRotation(character, primaryPart, slideDirection, raycastParams, deltaTime)
+function RigRotationUtils:UpdateRigRotation(character, primaryPart, slideDirection, raycastParams, deltaTime, cameraDirection)
 	if not Config.Gameplay.Character.RigRotation.Enabled then
 		return
 	end
@@ -123,8 +143,8 @@ function RigRotationUtils:UpdateRigRotation(character, primaryPart, slideDirecti
 		state.ResetConnection = nil
 	end
 
-	-- Calculate target tilt
-	local targetTilt = self:CalculateTargetTilt(character, primaryPart, slideDirection, raycastParams)
+	-- Calculate target tilt (pass camera direction for backward slide detection)
+	local targetTilt = self:CalculateTargetTilt(character, primaryPart, slideDirection, raycastParams, cameraDirection)
 	state.TargetTilt = targetTilt
 
 	-- Determine if we're airborne to use appropriate smoothness

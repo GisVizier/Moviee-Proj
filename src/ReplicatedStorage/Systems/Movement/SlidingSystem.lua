@@ -512,13 +512,22 @@ function SlidingSystem:UpdateSlide(deltaTime)
 		-- Update character rotation to face slide direction
 		self:UpdateSlideRotation()
 
+		-- Get camera direction for tilt calculation
+		local cameraDirection
+		if self.CameraController then
+			local cameraAngles = self.CameraController:GetCameraAngles()
+			local cameraDirAngle = math.rad(cameraAngles.X)
+			cameraDirection = Vector3.new(math.sin(cameraDirAngle), 0, math.cos(cameraDirAngle))
+		end
+
 		-- Update rig rotation for airborne state (velocity-based tilt)
 		RigRotationUtils:UpdateRigRotation(
 			self.Character,
 			self.PrimaryPart,
 			self.SlideDirection,
 			self.RaycastParams,
-			cappedDeltaTime
+			cappedDeltaTime,
+			cameraDirection
 		)
 
 		-- Apply velocity directly to maintain momentum while airborne
@@ -558,13 +567,22 @@ function SlidingSystem:UpdateSlide(deltaTime)
 	-- Update character rotation to face slide direction
 	self:UpdateSlideRotation()
 
+	-- Get camera direction for tilt calculation
+	local cameraDirection
+	if self.CameraController then
+		local cameraAngles = self.CameraController:GetCameraAngles()
+		local cameraDirAngle = math.rad(cameraAngles.X)
+		cameraDirection = Vector3.new(math.sin(cameraDirAngle), 0, math.cos(cameraDirAngle))
+	end
+
 	-- Update rig rotation to tilt on slopes
 	RigRotationUtils:UpdateRigRotation(
 		self.Character,
 		self.PrimaryPart,
 		self.SlideDirection,
 		self.RaycastParams,
-		cappedDeltaTime
+		cappedDeltaTime,
+		cameraDirection
 	)
 
 	-- Apply velocity
