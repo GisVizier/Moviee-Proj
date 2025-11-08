@@ -199,6 +199,7 @@ Locations.Modules = {
 		PartUtils = utilsFolder.PartUtils,
 		WeldUtils = utilsFolder.WeldUtils,
 		CollisionUtils = utilsFolder.CollisionUtils,
+		WallDetectionUtils = utilsFolder.WallDetectionUtils,
 		Sera = utilsFolder.Sera,
 		SlideDirectionDetector = utilsFolder.SlideDirectionDetector,
 		InputDisplayUtil = utilsFolder.InputDisplayUtil,

@@ -58,12 +58,6 @@ SlidingSystem.SlideStopVelocity = 0
 
 -- Cooldown system now uses direct reset instead of bypass
 
--- Wall detection while airborne
-SlidingSystem.WallDetectionActive = false
-
--- Grounded wall collision grace period
-SlidingSystem.SlideStartTime = 0
-
 -- Character references
 SlidingSystem.Character = nil
 SlidingSystem.PrimaryPart = nil
@@ -203,13 +197,6 @@ function SlidingSystem:UpdateSlideRotation()
 	return SlidingPhysics:UpdateSlideRotation()
 end
 
-function SlidingSystem:CheckWallDetection(isAirborne)
-	return SlidingPhysics:CheckWallDetection(isAirborne)
-end
-
-function SlidingSystem:CheckWallCollisionAndStop(characterController)
-	return SlidingPhysics:CheckWallCollisionAndStop(characterController)
-end
 
 -- Character setup and main system orchestration methods (remain in main system)
 function SlidingSystem:SetupCharacter(character, primaryPart, _vectorForce, alignOrientation, raycastParams)
@@ -308,7 +295,6 @@ function SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
 	if airborneBonus > 0 then
 		self:PlayLandingBoostSound()
 	end
-	self.SlideStartTime = tick() -- Track slide start time for grace period
 
 	-- Clear buffered state and set cooldown skip flag
 	if wasBuffered then
@@ -371,12 +357,11 @@ function SlidingSystem:StopSlide(transitionToCrouch, _removeVisualCrouchImmediat
 	self.SlideDirection = Vector3.new(0, 0, 0)
 	self.OriginalSlideDirection = Vector3.new(0, 0, 0)
 
-	-- Reset airborne tracking and wall detection
+	-- Reset airborne tracking
 	self.IsAirborne = false
 	self.AirborneStartTime = 0
 	self.AirborneStartY = 0
 	self.AirbornePeakY = 0
-	self.WallDetectionActive = false
 	self.WasAirborneLastFrame = false
 
 	-- Reset rig rotation smoothly
@@ -458,17 +443,15 @@ function SlidingSystem:UpdateSlide(deltaTime)
 		self.AirborneStartTime = tick()
 		self.AirborneStartY = self.PrimaryPart.Position.Y
 		self.AirbornePeakY = self.PrimaryPart.Position.Y
-		self.WallDetectionActive = true -- Enable wall detection while airborne
 	elseif isAirborne and wasAirborneLastFrame then
 		-- Continue tracking airborne
 		self.AirbornePeakY = math.max(self.AirbornePeakY, self.PrimaryPart.Position.Y)
 	elseif not isAirborne and wasAirborneLastFrame then
-		-- Just landed - check for landing boost and disable wall detection
+		-- Just landed - check for landing boost
 		local airTime = tick() - self.AirborneStartTime
 		local fallDistance = self.AirbornePeakY - self.PrimaryPart.Position.Y
 
 		self.HasLandedAfterJumpCancel = self.JumpCancelPerformed
-		self.WallDetectionActive = false
 
 		-- Apply landing boost for active slides (same logic as buffered slides, always use main Sliding config)
 		if
@@ -503,10 +486,6 @@ function SlidingSystem:UpdateSlide(deltaTime)
 	-- Handle airborne vs grounded physics differently
 	if isAirborne then
 		-- When airborne: skip friction and slope changes, maintain velocity for realistic momentum
-		-- Check for walls while airborne and cancel slide if too close
-		if self.WallDetectionActive and self:CheckWallCollisionAndStop(self.CharacterController) then
-			return
-		end
 
 		-- Continue sliding while airborne - no velocity restrictions!
 		-- Update slide direction based on camera input
@@ -578,11 +557,6 @@ function SlidingSystem:UpdateSlide(deltaTime)
 
 	-- Apply velocity
 	self:ApplySlideVelocity(cappedDeltaTime)
-
-	-- Check for wall collisions and stop slide if detected
-	if self:CheckWallCollisionAndStop(self.CharacterController) then
-		return
-	end
 
 	-- Stop slide if too slow
 	if self.SlideVelocity <= slideConfig.MinVelocity then
