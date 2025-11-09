@@ -9,7 +9,6 @@ local AnimationConfig = {}
 AnimationConfig.AnimationEnum = {
 	IdleStanding = 1,
 	IdleCrouching = 2,
-	Walking = 3, -- Deprecated, use WalkingForward
 	CrouchWalking = 4,
 	SlidingForward = 5,
 	SlidingLeft = 6,
@@ -24,6 +23,10 @@ AnimationConfig.AnimationEnum = {
 	WalkingLeft = 15,
 	WalkingRight = 16,
 	WalkingBackward = 17,
+	CrouchWalkingForward = 18,
+	CrouchWalkingLeft = 19,
+	CrouchWalkingRight = 20,
+	CrouchWalkingBackward = 21,
 	-- Add new animations here, max 255 (Uint8)
 }
 
@@ -43,7 +46,6 @@ AnimationConfig.AnimationIds = {
 	-- Movement States
 	IdleStanding = "rbxassetid://92194161569395",
 	IdleCrouching = "rbxassetid://103599706351149",
-	Walking = "rbxassetid://127474279678850", -- Forward walking (deprecated, use WalkingForward)
 	CrouchWalking = "rbxassetid://135706990667062",
 
 	-- Walking animations (directional)
@@ -51,6 +53,12 @@ AnimationConfig.AnimationIds = {
 	WalkingLeft = "rbxassetid://127474279678850", -- TODO: Replace with actual left walk animation
 	WalkingRight = "rbxassetid://127474279678850", -- TODO: Replace with actual right walk animation
 	WalkingBackward = "rbxassetid://127474279678850", -- TODO: Replace with actual backward walk animation
+
+	-- Crouch walking animations (directional)
+	CrouchWalkingForward = "rbxassetid://135706990667062",
+	CrouchWalkingLeft = "rbxassetid://135706990667062", -- TODO: Replace with actual left crouch walk animation
+	CrouchWalkingRight = "rbxassetid://135706990667062", -- TODO: Replace with actual right crouch walk animation
+	CrouchWalkingBackward = "rbxassetid://135706990667062", -- TODO: Replace with actual backward crouch walk animation
 
 	-- Sliding animations (directional)
 	SlidingForward = "rbxassetid://76147324851398",
@@ -96,17 +104,6 @@ AnimationConfig.Animations = {
 		Priority = Enum.AnimationPriority.Core,
 		Category = "Idle",
 		Description = "Idle animation when crouched (not moving)",
-	},
-
-	Walking = {
-		Id = AnimationConfig.AnimationIds.Walking,
-		Loop = true,
-		Weight = 1.0,
-		FadeInTime = 0.15,
-		FadeOutTime = 0.15,
-		Priority = Enum.AnimationPriority.Core,
-		Category = "State",
-		Description = "Walking movement animation (deprecated, use WalkingForward)",
 	},
 
 	-- Directional Walking Animations
@@ -162,7 +159,52 @@ AnimationConfig.Animations = {
 		FadeOutTime = 0.2,
 		Priority = Enum.AnimationPriority.Core,
 		Category = "State",
-		Description = "Crouch walking movement animation (moving while crouched)",
+		Description = "Crouch walking movement animation (deprecated, use directional crouch walk animations)",
+	},
+
+	-- Directional Crouch Walking Animations
+	CrouchWalkingForward = {
+		Id = AnimationConfig.AnimationIds.CrouchWalkingForward,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.2,
+		FadeOutTime = 0.2,
+		Priority = Enum.AnimationPriority.Core,
+		Category = "State",
+		Description = "Forward crouch walk animation (0° to ~60° from camera direction)",
+	},
+
+	CrouchWalkingLeft = {
+		Id = AnimationConfig.AnimationIds.CrouchWalkingLeft,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.2,
+		FadeOutTime = 0.2,
+		Priority = Enum.AnimationPriority.Core,
+		Category = "State",
+		Description = "Left crouch walk animation (~60° to ~120° left of camera)",
+	},
+
+	CrouchWalkingRight = {
+		Id = AnimationConfig.AnimationIds.CrouchWalkingRight,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.2,
+		FadeOutTime = 0.2,
+		Priority = Enum.AnimationPriority.Core,
+		Category = "State",
+		Description = "Right crouch walk animation (~60° to ~120° right of camera)",
+	},
+
+	CrouchWalkingBackward = {
+		Id = AnimationConfig.AnimationIds.CrouchWalkingBackward,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.2,
+		FadeOutTime = 0.2,
+		Priority = Enum.AnimationPriority.Core,
+		Category = "State",
+		Description = "Backward crouch walk animation (~120° to ~240° behind camera)",
 	},
 
 	-- Directional Sliding Animations
@@ -265,9 +307,11 @@ AnimationConfig.Animations = {
 AnimationConfig.StateAnimations = {
 	Walking = "WalkingForward", -- Deprecated, directional animations handled dynamically
 	Sprinting = "WalkingForward", -- Deprecated, directional animations handled dynamically
-	Crouching = "CrouchWalking", -- Playing when Crouching state + moving
+	Crouching = "CrouchWalkingForward", -- Deprecated, directional crouch animations handled dynamically
 	-- Walking/Sprinting states use directional animations (handled dynamically by AnimationController)
 	-- Walking = "WalkingForward" | "WalkingLeft" | "WalkingRight" | "WalkingBackward" (determined by movement direction)
+	-- Crouching states use directional animations (handled dynamically by AnimationController)
+	-- Crouching = "CrouchWalkingForward" | "CrouchWalkingLeft" | "CrouchWalkingRight" | "CrouchWalkingBackward" (determined by movement direction)
 	-- Sliding states use directional animations (handled dynamically by AnimationController)
 	-- Sliding = "SlidingForward" | "SlidingLeft" | "SlidingRight" | "SlidingBackward" (determined by slide direction)
 
@@ -288,12 +332,14 @@ AnimationConfig.Preloading = {
 	PreloadList = {
 		"IdleStanding",
 		"IdleCrouching",
-		"Walking", -- Deprecated
 		"WalkingForward",
 		"WalkingLeft",
 		"WalkingRight",
 		"WalkingBackward",
-		"CrouchWalking",
+		"CrouchWalkingForward",
+		"CrouchWalkingLeft",
+		"CrouchWalkingRight",
+		"CrouchWalkingBackward",
 		"SlidingForward",
 		"SlidingLeft",
 		"SlidingRight",

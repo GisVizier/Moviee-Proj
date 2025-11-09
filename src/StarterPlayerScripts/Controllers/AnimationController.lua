@@ -33,6 +33,8 @@ AnimationController.CurrentSlideAnimationName = nil -- Track current directional
 AnimationController.SlideAnimationUpdateConnection = nil -- Connection for updating slide animations
 AnimationController.CurrentWalkAnimationName = nil -- Track current directional walk animation
 AnimationController.WalkAnimationUpdateConnection = nil -- Connection for updating walk animations
+AnimationController.CurrentCrouchAnimationName = nil -- Track current directional crouch animation
+AnimationController.CrouchAnimationUpdateConnection = nil -- Connection for updating crouch animations
 AnimationController.CurrentAnimationName = "IdleStanding" -- Track current animation name for enum lookup
 AnimationController.CurrentAnimationId = 1 -- Track current animation ID (enum value for replication)
 AnimationController.LastAirborneAnimationTime = 0 -- Track when airborne animation started for grace period
@@ -140,6 +142,9 @@ function AnimationController:OnLocalCharacterRemoving()
 
 	-- Stop walk animation updates
 	self:StopWalkAnimationUpdates()
+
+	-- Stop crouch animation updates
+	self:StopCrouchAnimationUpdates()
 
 	-- Stop animation speed updates
 	self:StopAnimationSpeedUpdates()
@@ -395,13 +400,19 @@ function AnimationController:OnMovementStateChanged(previousState, newState, _da
 		-- For Walking/Sprinting states, start directional animation updates
 		if newState == "Walking" or newState == "Sprinting" then
 			self:StartWalkAnimationUpdates()
+		elseif newState == "Crouching" then
+			-- For Crouching state, start directional crouch animation updates
+			self:StartCrouchAnimationUpdates()
 		else
-			-- For other states (like Crouching), play normal state animation
+			-- For other states, play normal state animation
 			self:PlayStateAnimation(animationName)
 		end
 	else
 		-- Stop walk animation updates if not moving
 		self:StopWalkAnimationUpdates()
+
+		-- Stop crouch animation updates if not moving
+		self:StopCrouchAnimationUpdates()
 
 		-- If not moving, play the idle animation for this state
 		local idleAnimationName = self:GetIdleAnimationForState(newState)
@@ -467,6 +478,9 @@ function AnimationController:OnMovementChanged(wasMoving, isMoving)
 		if currentState == "Walking" or currentState == "Sprinting" then
 			-- Start directional walking animation updates
 			self:StartWalkAnimationUpdates()
+		elseif currentState == "Crouching" then
+			-- Start directional crouch animation updates
+			self:StartCrouchAnimationUpdates()
 		else
 			-- For other states, play normal state animation
 			local animationName = Config.Animation.StateAnimations[currentState]
@@ -475,8 +489,9 @@ function AnimationController:OnMovementChanged(wasMoving, isMoving)
 			end
 		end
 	else
-		-- Stopped moving - stop walk updates and play idle animation
+		-- Stopped moving - stop walk and crouch updates and play idle animation
 		self:StopWalkAnimationUpdates()
+		self:StopCrouchAnimationUpdates()
 
 		local idleAnimationName = self:GetIdleAnimationForState(currentState)
 		if idleAnimationName then
@@ -1400,6 +1415,111 @@ function AnimationController:GetCurrentWalkAnimationName()
 
 	-- Use WalkDirectionDetector to determine animation
 	return WalkDirectionDetector:GetWalkAnimationName(cameraDirection, movementDirection)
+end
+
+-- Directional crouch animation management
+function AnimationController:StartCrouchAnimationUpdates()
+	if not self.LocalCharacter or not self.LocalAnimator then
+		return
+	end
+
+	-- Stop any existing update connection
+	self:StopCrouchAnimationUpdates()
+
+	-- Get CharacterController reference
+	self.CharacterController = ServiceRegistry:GetController("CharacterController")
+	if not self.CharacterController then
+		Log:Warn("ANIMATION_CLIENT", "CharacterController not found for directional crouching")
+		return
+	end
+
+	-- Play initial crouch animation
+	local initialAnimationName = self:GetCurrentCrouchAnimationName()
+	self:PlayStateAnimation(initialAnimationName)
+	self.CurrentCrouchAnimationName = initialAnimationName
+
+	-- Start RunService connection to check for animation changes
+	self.CrouchAnimationUpdateConnection = RunService.Heartbeat:Connect(function()
+		-- Only update if crouching
+		local currentState = MovementStateManager:GetCurrentState()
+		if currentState ~= "Crouching" then
+			-- Stop if no longer crouching
+			self:StopCrouchAnimationUpdates()
+			return
+		end
+
+		-- Don't update if not moving (should be playing idle animation)
+		if not MovementStateManager:GetIsMoving() then
+			return
+		end
+
+		-- Don't update if airborne animation is playing
+		if self.CurrentAirborneAnimation and self.CurrentAirborneAnimation.IsPlaying then
+			return
+		end
+
+		-- Check if crouch animation should change
+		local newAnimationName = self:GetCurrentCrouchAnimationName()
+		if newAnimationName ~= self.CurrentCrouchAnimationName then
+			if TestMode.Logging.LogAnimationSystem then
+				Log:Info("ANIMATION_CLIENT", "Crouch direction changed", {
+					OldAnimation = self.CurrentCrouchAnimationName,
+					NewAnimation = newAnimationName,
+				})
+			end
+
+			-- Switch to new directional animation
+			self:PlayStateAnimation(newAnimationName)
+			self.CurrentCrouchAnimationName = newAnimationName
+		end
+	end)
+
+	if TestMode.Logging.LogAnimationSystem then
+		Log:Info("ANIMATION_CLIENT", "Started directional crouch animation updates", {
+			InitialAnimation = initialAnimationName,
+		})
+	end
+end
+
+function AnimationController:StopCrouchAnimationUpdates()
+	if self.CrouchAnimationUpdateConnection then
+		self.CrouchAnimationUpdateConnection:Disconnect()
+		self.CrouchAnimationUpdateConnection = nil
+		self.CurrentCrouchAnimationName = nil
+
+		if TestMode.Logging.LogAnimationSystem then
+			Log:Debug("ANIMATION_CLIENT", "Stopped directional crouch animation updates")
+		end
+	end
+end
+
+function AnimationController:GetCurrentCrouchAnimationName()
+	if not self.CharacterController then
+		return "CrouchWalkingForward" -- Default fallback
+	end
+
+	-- Get camera direction
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return "CrouchWalkingForward"
+	end
+
+	local cameraDirection = camera.CFrame.LookVector
+
+	-- Get movement direction from CharacterController
+	local movementDirection = self.CharacterController:CalculateMovementDirection()
+	if movementDirection.Magnitude < 0.1 then
+		return "CrouchWalkingForward" -- No movement, default to forward
+	end
+
+	-- Use WalkDirectionDetector to determine animation, then convert to crouch version
+	local walkAnimName = WalkDirectionDetector:GetWalkAnimationName(cameraDirection, movementDirection)
+
+	-- Convert walk animation name to crouch animation name
+	-- "WalkingForward" -> "CrouchWalkingForward", etc.
+	local crouchAnimName = walkAnimName:gsub("Walking", "CrouchWalking")
+
+	return crouchAnimName
 end
 
 -- =============================================================================
