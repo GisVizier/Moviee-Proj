@@ -50,8 +50,8 @@ AnimationConfig.AnimationIds = {
 
 	-- Walking animations (directional)
 	WalkingForward = "rbxassetid://104179648114065",
-	WalkingLeft = "rbxassetid://131678368784485", -- TODO: Replace with actual left walk animation
-	WalkingRight = "rbxassetid://73744005075678", -- TODO: Replace with actual right walk animation
+	WalkingLeft = "rbxassetid://73744005075678", -- TODO: Replace with actual left walk animation
+	WalkingRight = "rbxassetid://131678368784485", -- TODO: Replace with actual right walk animation
 	WalkingBackward = "rbxassetid://126175043706435", -- TODO: Replace with actual backward walk animation
 
 	-- Sliding animations (directional)
@@ -61,8 +61,8 @@ AnimationConfig.AnimationIds = {
 	SlidingBackward = "rbxassetid://72860596067472",
 
 	CrouchWalkingForward = "rbxassetid://138993574248187",
-	CrouchWalkingLeft = "rbxassetid://138975677882947", -- TODO: Replace with actual left walk animation
-	CrouchWalkingRight = "rbxassetid://109158532090510", -- TODO: Replace with actual right walk animation
+	CrouchWalkingLeft = "rbxassetid://109158532090510", -- TODO: Replace with actual left walk animation
+	CrouchWalkingRight = "rbxassetid://138975677882947", -- TODO: Replace with actual right walk animation
 	CrouchWalkingBackward = "rbxassetid://97177625696162", -- TODO: Replace with actual backward walk animation
 
 	-- Airborne
