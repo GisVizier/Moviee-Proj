@@ -60,6 +60,7 @@ local VALIDATION_SCHEMA = {
 			CrouchHeightReduction = { type = "number", min = 0.1, max = 5 },
 			CrouchSpeedReduction = { type = "number", min = 0.1, max = 1 },
 			HideFromLocalPlayer = { type = "boolean" },
+			ShowRigForTesting = { type = "boolean" },
 		},
 		Sliding = {
 			InitialVelocity = { type = "number", min = 10, max = 200 },

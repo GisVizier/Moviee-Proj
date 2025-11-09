@@ -93,6 +93,7 @@ GameplayConfig.Character = {
 	-- Visibility settings
 	HideFromLocalPlayer = true,
 	PartsToHide = { "Body", "Feet", "Head", "Root", "CrouchBody", "CrouchHead" },
+	ShowRigForTesting = true, -- Set to true to show ONLY limbs (arms, legs) for testing animations. Head and torso stay hidden.
 
 	-- Physics properties applied to all character parts
 	CustomPhysicalProperties = {

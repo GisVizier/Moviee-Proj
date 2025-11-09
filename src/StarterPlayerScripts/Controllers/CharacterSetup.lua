@@ -3,10 +3,8 @@ local CharacterSetup = {}
 -- =============================================================================
 -- DEVELOPER TOGGLES
 -- =============================================================================
--- FPS Mode: All rig parts are fully transparent (no leg visibility system needed)
--- Animations still replicate to other players, but local player sees nothing
--- Later: Emote system will temporarily show rig only during emotes
-local FPS_MODE = true
+-- Rig visibility is now controlled by Config.Gameplay.Character.ShowRigForTesting
+-- Set to true in GameplayConfig.lua to show R6 rig (arms, legs, torso) for testing
 -- =============================================================================
 
 -- Services
@@ -308,33 +306,51 @@ function CharacterSetup:OnCharacterSpawned(character)
 				})
 			end
 
-			-- FPS Mode: Hide ALL rig parts for local player (fully transparent)
+			-- Hide rig parts based on ShowRigForTesting setting
+			-- When false: Hide everything (head, torso, arms, legs)
+			-- When true: Show only limbs (arms, legs) for animation testing, hide head/torso
 			-- Rig only visible to other players for animations
 			-- Later: Emote system will temporarily make rig visible during emotes
-			if FPS_MODE then
-				-- Hide all body parts
-				CharacterLocations:ForEachRigPart(character, function(rigPart)
+
+			-- Define which parts to show when testing
+			local limbPartsToShow = { "Left Arm", "Right Arm", "Left Leg", "Right Leg" }
+			local limbPartsSet = {}
+			for _, partName in ipairs(limbPartsToShow) do
+				limbPartsSet[partName] = true
+			end
+
+			-- Hide/show body parts based on config
+			CharacterLocations:ForEachRigPart(character, function(rigPart)
+				if Config.Gameplay.Character.ShowRigForTesting and limbPartsSet[rigPart.Name] then
+					-- Show limbs for testing
+					rigPart.LocalTransparencyModifier = 0
+				else
+					-- Hide everything else (head, torso, or all parts if testing disabled)
 					rigPart.LocalTransparencyModifier = 1
-				end)
-
-				-- Hide face decal
-				local rigHead = rig:FindFirstChild("Head")
-				if rigHead then
-					local face = rigHead:FindFirstChild("face")
-					if face and face:IsA("Decal") then
-						face.Transparency = 1
-					end
 				end
+			end)
 
-				-- Hide all accessories
-				for _, accessory in pairs(rigHumanoid:GetAccessories()) do
-					local handle = accessory:FindFirstChild("Handle")
-					if handle and handle:IsA("BasePart") then
-						handle.LocalTransparencyModifier = 1
-					end
+			-- Always hide face decal
+			local rigHead = rig:FindFirstChild("Head")
+			if rigHead then
+				local face = rigHead:FindFirstChild("face")
+				if face and face:IsA("Decal") then
+					face.Transparency = 1
 				end
+			end
 
-				LogService:Debug("CHARACTER", "FPS Mode: All rig parts hidden for local player")
+			-- Always hide all accessories
+			for _, accessory in pairs(rigHumanoid:GetAccessories()) do
+				local handle = accessory:FindFirstChild("Handle")
+				if handle and handle:IsA("BasePart") then
+					handle.LocalTransparencyModifier = 1
+				end
+			end
+
+			if Config.Gameplay.Character.ShowRigForTesting then
+				LogService:Debug("CHARACTER", "ShowRigForTesting enabled - limbs visible (arms, legs)")
+			else
+				LogService:Debug("CHARACTER", "Rig parts hidden for local player")
 			end
 
 			-- Disable CastShadow for all Rig parts to prevent self-shadowing in first-person
