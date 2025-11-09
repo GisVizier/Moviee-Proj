@@ -1792,21 +1792,39 @@ function AnimationController:SetAnimationSpeedFromVelocity(velocity, stateTrack,
 
 	-- Get configured speeds
 	local walkSpeed = Config.Gameplay.Character.WalkSpeed
-	local sprintSpeed = Config.Gameplay.Character.SprintSpeed
+	local crouchSpeed = Config.Gameplay.Character.CrouchSpeed
+
+	-- Determine which base speed to use based on current animation
+	-- Check if we're playing a crouch animation
+	local isCrouchAnimation = false
+	if self.CurrentCrouchAnimationName then
+		-- Crouching with directional animation
+		isCrouchAnimation = true
+	elseif MovementStateManager and MovementStateManager:GetCurrentState() == "Crouching" then
+		-- Crouching (fallback check)
+		isCrouchAnimation = true
+	end
+
+	local baseSpeed = isCrouchAnimation and crouchSpeed or walkSpeed
+
+	-- Get max animation speed multipliers from config
+	local maxWalkAnimSpeed = Config.Animation.Performance.MaxWalkAnimationSpeed or 2.0
+	local maxCrouchAnimSpeed = Config.Animation.Performance.MaxCrouchAnimationSpeed or 1.5
 
 	-- Calculate animation speed multiplier
 	-- When standing still (speed = 0): multiplier = 0
-	-- When at walk speed (speed = 15): multiplier = 1.0
-	-- When at sprint speed (speed = 25): multiplier = 1.67
+	-- For walking: When at walk speed (speed = 15): multiplier = 1.0, at sprint speed (speed = 25): multiplier = 1.67
+	-- For crouching: When at crouch speed (speed = 10): multiplier = 1.0
 	local animationSpeed = 1.0
 	if speed > 0.1 then -- Only adjust speed if actually moving (prevent division issues)
-		animationSpeed = speed / walkSpeed
+		animationSpeed = speed / baseSpeed
 	else
 		animationSpeed = 0 -- Pause animation when standing still
 	end
 
-	-- Clamp to reasonable range (0 to 3x speed)
-	animationSpeed = math.clamp(animationSpeed, 0, 3)
+	-- Clamp to reasonable range based on animation type
+	local maxSpeed = isCrouchAnimation and maxCrouchAnimSpeed or maxWalkAnimSpeed
+	animationSpeed = math.clamp(animationSpeed, 0, maxSpeed)
 
 	-- Apply to state animation (Walking, CrouchWalking, etc.)
 	if stateTrack and stateTrack.IsPlaying then

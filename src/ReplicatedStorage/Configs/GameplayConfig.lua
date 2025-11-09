@@ -74,7 +74,7 @@ GameplayConfig.Character = {
 
 	-- Crouch settings
 	CrouchHeightReduction = 1.5,
-	CrouchSpeed = 10, -- Crouch speed (50% of WalkSpeed)
+	CrouchSpeed = 7.5, -- Crouch speed (50% of WalkSpeed)
 
 	-- Directional walk/sprint/crouch animation zones (in degrees from camera direction)
 	DirectionalAnimations = {

@@ -375,6 +375,10 @@ AnimationConfig.Performance = {
 
 	-- Stop animations when character is too far away
 	CullDistantAnimations = true,
+
+	-- Maximum animation speed multipliers (prevents animations from playing too fast)
+	MaxWalkAnimationSpeed = 2.0, -- Max speed for walk/sprint animations (2.0 = animations can play up to 2x speed)
+	MaxCrouchAnimationSpeed = 1.5, -- Max speed for crouch animations (1.5 = animations can play up to 1.5x speed)
 }
 
 return AnimationConfig
