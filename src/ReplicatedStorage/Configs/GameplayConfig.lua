@@ -56,7 +56,7 @@ GameplayConfig.Character = {
 	FrictionMultiplier = 0.67, -- How fast momentum decays when no input (lower = more momentum retention)
 	AirControlMultiplier = 0.35,
 	AirResistance = 0.175, -- Proportional air resistance for sliding when airborne (percentage velocity loss per second)
-	AirborneSlideDownforce = 125, -- Constant downward force applied when airborne during slide (studs/s²)
+	AirborneSlideDownforce = 75, -- Constant downward force applied when airborne during slide (studs/s²)
 
 	-- Ground detection raycast settings - tweak if characters float or sink
 	GroundRayOffset = 0.25,
@@ -186,6 +186,17 @@ GameplayConfig.Sliding = {
 		VelocityScaling = 0.6, -- Multiplier for current slide velocity (reduced from 0.75)
 		MomentumPreservation = 0.4, -- How much existing horizontal momentum to preserve (reduced from 0.4)
 		CoyoteTime = 0.1, -- Grace period after slide stops to still allow jump cancel
+
+		-- Uphill boost settings (activates when jump canceling while sliding uphill)
+		UphillBoost = {
+			Enabled = true,
+			SlopeThreshold = 0.02, -- Match sliding system's slope detection (same as line 133)
+			MinVerticalBoost = 2, -- Vertical boost on gentle uphill slopes (~5-15 degrees)
+			MaxVerticalBoost = 85, -- Vertical boost on steep ramps (~30-45 degrees)
+			MaxSlopeAngle = 45, -- Maximum slope angle for boost calculation (matches MaxWalkableSlopeAngle)
+			HorizontalVelocityScale = 0.3, -- Percentage of current slide velocity to preserve (80%)
+			MinHorizontalVelocity = 5, -- Minimum horizontal boost velocity (studs/s)
+		},
 	},
 }
 

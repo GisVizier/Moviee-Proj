@@ -201,25 +201,95 @@ function SlidingState:ExecuteJumpCancel(slideDirection, characterController)
 	-- Use sliding jump cancel config
 	local config = Config.Gameplay.Sliding.JumpCancel
 
-	-- Calculate scaled horizontal power based on current slide velocity or stopped slide velocity for coyote time
-	local velocityForScaling = isCurrentlySliding and self.SlidingSystem.SlideVelocity
-		or (isInCoyoteTime and self.SlidingSystem.SlideStopVelocity or self.SlidingSystem.SlideVelocity)
-	local scaledPower = velocityForScaling * config.VelocityScaling
+	-- Check for uphill boost conditions
+	local isUphillBoost = false
+	local verticalBoost = config.JumpHeight
+	local horizontalPower = 0
 
-	-- Clamp the power between min and max values
-	local horizontalPower = math.clamp(scaledPower, config.MinHorizontalPower, config.MaxHorizontalPower)
+	if config.UphillBoost.Enabled then
+		-- Get slope information at current position
+		local isGrounded, groundNormal, slopeDegrees =
+			MovementUtils:CheckGroundedWithSlope(self.SlidingSystem.Character, self.SlidingSystem.PrimaryPart, self.SlidingSystem.RaycastParams)
+
+		if isGrounded and groundNormal then
+			-- Calculate slope angle in radians for comparison
+			local worldUp = Vector3.new(0, 1, 0)
+			local slopeAngle = math.acos(math.clamp(groundNormal:Dot(worldUp), -1, 1))
+
+			-- Check if slope is steep enough to be considered a slope (not flat ground)
+			if slopeAngle > config.UphillBoost.SlopeThreshold then
+				-- Calculate downhill direction from slope gradient
+				local gravity = Vector3.new(0, -1, 0)
+				local slopeDownhillDirection = (gravity - gravity:Dot(groundNormal) * groundNormal)
+
+				-- Only proceed if downhill direction is valid (not zero vector)
+				if slopeDownhillDirection.Magnitude > 0.01 then
+					slopeDownhillDirection = slopeDownhillDirection.Unit
+
+					-- Determine if sliding uphill by checking alignment with downhill direction
+					-- Negative alignment means moving opposite to downhill (i.e., moving uphill)
+					local movementAlignment = direction:Dot(slopeDownhillDirection)
+
+					if movementAlignment < 0 then
+						-- Player is sliding uphill! Apply uphill boost
+						isUphillBoost = true
+
+						-- Calculate slope steepness factor (0 to 1) based on slope angle
+						local maxSlopeRadians = math.rad(config.UphillBoost.MaxSlopeAngle)
+						local slopeStrength = math.clamp(slopeAngle / maxSlopeRadians, 0, 1)
+
+						-- Scale vertical boost based on slope steepness
+						verticalBoost = config.UphillBoost.MinVerticalBoost
+							+ (config.UphillBoost.MaxVerticalBoost - config.UphillBoost.MinVerticalBoost) * slopeStrength
+
+						-- Calculate horizontal velocity as percentage of current slide velocity
+						local velocityForScaling = isCurrentlySliding and self.SlidingSystem.SlideVelocity
+							or (isInCoyoteTime and self.SlidingSystem.SlideStopVelocity or self.SlidingSystem.SlideVelocity)
+						horizontalPower = math.max(
+							velocityForScaling * config.UphillBoost.HorizontalVelocityScale,
+							config.UphillBoost.MinHorizontalVelocity
+						)
+
+						if TestMode.Logging.LogSlidingSystem then
+							LogService:Info("SLIDING", "UPHILL JUMP CANCEL DETECTED", {
+								SlopeDegrees = slopeDegrees,
+								SlopeStrength = slopeStrength,
+								MovementAlignment = movementAlignment,
+								VerticalBoost = verticalBoost,
+								HorizontalPower = horizontalPower,
+							})
+						end
+					end
+				end
+			end
+		end
+	end
+
+	-- If not uphill boost, use normal jump cancel logic
+	if not isUphillBoost then
+		-- Calculate scaled horizontal power based on current slide velocity or stopped slide velocity for coyote time
+		local velocityForScaling = isCurrentlySliding and self.SlidingSystem.SlideVelocity
+			or (isInCoyoteTime and self.SlidingSystem.SlideStopVelocity or self.SlidingSystem.SlideVelocity)
+		local scaledPower = velocityForScaling * config.VelocityScaling
+
+		-- Clamp the power between min and max values
+		horizontalPower = math.clamp(scaledPower, config.MinHorizontalPower, config.MaxHorizontalPower)
+	end
 
 	-- Create new horizontal velocity in slide direction
 	local newHorizontalVelocity = direction * horizontalPower
 
-	-- Preserve some existing momentum for smoother transition
-	local preservedMomentum = currentHorizontalVelocity * config.MomentumPreservation
-	local finalHorizontalVelocity = newHorizontalVelocity + preservedMomentum
+	-- Preserve some existing momentum for smoother transition (only for normal jump cancel)
+	local finalHorizontalVelocity = newHorizontalVelocity
+	if not isUphillBoost then
+		local preservedMomentum = currentHorizontalVelocity * config.MomentumPreservation
+		finalHorizontalVelocity = newHorizontalVelocity + preservedMomentum
+	end
 
-	-- Combine with jump height (use fixed jump height, don't preserve upward velocity)
+	-- Combine with jump height (use calculated vertical boost)
 	local finalVelocity = Vector3.new(
 		finalHorizontalVelocity.X,
-		config.JumpHeight, -- Use fixed jump height only
+		verticalBoost,
 		finalHorizontalVelocity.Z
 	)
 
@@ -243,6 +313,8 @@ function SlidingState:ExecuteJumpCancel(slideDirection, characterController)
 			HorizontalSpeed = finalHorizontalVelocity.Magnitude,
 			VerticalSpeed = finalVelocity.Y,
 			CharacterPosition = self.SlidingSystem.PrimaryPart.Position,
+			IsUphillBoost = isUphillBoost,
+			BoostType = isUphillBoost and "Uphill" or "Normal",
 		})
 	end
 
