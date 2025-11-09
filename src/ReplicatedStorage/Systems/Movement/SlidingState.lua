@@ -238,6 +238,9 @@ function SlidingState:ExecuteJumpCancel(slideDirection, characterController)
 						local maxSlopeRadians = math.rad(config.UphillBoost.MaxSlopeAngle)
 						local slopeStrength = math.clamp(slopeAngle / maxSlopeRadians, 0, 1)
 
+						-- Apply scaling curve (configurable exponent)
+						slopeStrength = slopeStrength ^ config.UphillBoost.ScalingExponent
+
 						-- Scale vertical boost based on slope steepness
 						verticalBoost = config.UphillBoost.MinVerticalBoost
 							+ (config.UphillBoost.MaxVerticalBoost - config.UphillBoost.MinVerticalBoost) * slopeStrength
