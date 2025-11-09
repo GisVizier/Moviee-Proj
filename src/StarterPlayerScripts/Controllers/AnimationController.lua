@@ -4,6 +4,7 @@ local AnimationController = {}
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local ContentProvider = game:GetService("ContentProvider")
+local RunService = game:GetService("RunService")
 
 -- Modules
 local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
@@ -14,6 +15,7 @@ local MovementStateManager = require(Locations.Modules.Systems.Movement.Movement
 local SlidingSystem = require(Locations.Modules.Systems.Movement.SlidingSystem)
 local Log = require(Locations.Modules.Systems.Core.LogService)
 local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
+local WalkDirectionDetector = require(Locations.Modules.Utils.WalkDirectionDetector)
 
 local player = Players.LocalPlayer
 
@@ -29,9 +31,13 @@ AnimationController.LastReplicatedAnimation = nil -- Track last replicated anima
 AnimationController.LastJumpCancelAnimationIndex = nil -- Track last jump cancel animation to prevent repeats
 AnimationController.CurrentSlideAnimationName = nil -- Track current directional slide animation
 AnimationController.SlideAnimationUpdateConnection = nil -- Connection for updating slide animations
+AnimationController.CurrentWalkAnimationName = nil -- Track current directional walk animation
+AnimationController.WalkAnimationUpdateConnection = nil -- Connection for updating walk animations
 AnimationController.CurrentAnimationName = "IdleStanding" -- Track current animation name for enum lookup
 AnimationController.CurrentAnimationId = 1 -- Track current animation ID (enum value for replication)
 AnimationController.LastAirborneAnimationTime = 0 -- Track when airborne animation started for grace period
+AnimationController.AnimationSpeedUpdateConnection = nil -- Connection for updating animation speed based on velocity
+AnimationController.CharacterController = nil -- Reference to CharacterController for accessing movement data
 
 -- Other players' animation tracking
 AnimationController.OtherCharacterAnimators = {} -- [character] = Animator
@@ -119,6 +125,9 @@ function AnimationController:OnLocalCharacterSpawned(character)
 	-- Play initial idle animation (replication now handled by unified state system)
 	self:PlayIdleAnimation("IdleStanding")
 
+	-- Start animation speed updates based on velocity
+	self:StartAnimationSpeedUpdates()
+
 	Log:Info("ANIMATION_CLIENT", "Local character animation setup complete")
 end
 
@@ -129,12 +138,19 @@ function AnimationController:OnLocalCharacterRemoving()
 	-- Stop slide animation updates
 	self:StopSlideAnimationUpdates()
 
+	-- Stop walk animation updates
+	self:StopWalkAnimationUpdates()
+
+	-- Stop animation speed updates
+	self:StopAnimationSpeedUpdates()
+
 	-- Clear references
 	self.LocalCharacter = nil
 	self.LocalAnimator = nil
 	self.LocalAnimationTracks = {}
 	self.CurrentStateAnimation = nil
 	self.CurrentIdleAnimation = nil
+	self.CharacterController = nil
 
 	Log:Debug("ANIMATION_CLIENT", "Local character animation cleanup complete")
 end
@@ -269,29 +285,6 @@ function AnimationController:PreloadAnimations()
 	end
 end
 
--- =============================================================================
--- HELPER: CONDITIONAL ANIMATION PLAYBACK
--- =============================================================================
-
--- Plays animation track with respect to DisableLocalPlayback config
--- When DisableLocalPlayback is true:
---   - Skips local track:Play() call (for FPS viewmodel games)
---   - Still tracks animation for replication via SetCurrentAnimation()
--- When DisableLocalPlayback is false:
---   - Normal behavior: plays track locally AND replicates to others
-function AnimationController:PlayTrack(track, fadeInTime, weight, animationName)
-	if Config.Animation.Replication.DisableLocalPlayback then
-		-- Skip local playback but still track for replication
-		if animationName then
-			self:SetCurrentAnimation(animationName)
-		end
-		return
-	end
-
-	-- Normal playback (local + replication)
-	track:Play(fadeInTime, weight)
-end
-
 function AnimationController:OnMovementStateChanged(previousState, newState, _data)
 	if not self.LocalCharacter or not self.LocalAnimator then
 		return
@@ -399,9 +392,17 @@ function AnimationController:OnMovementStateChanged(previousState, newState, _da
 	end
 
 	if isMoving then
-		-- Play state animation if moving
-		self:PlayStateAnimation(animationName)
+		-- For Walking/Sprinting states, start directional animation updates
+		if newState == "Walking" or newState == "Sprinting" then
+			self:StartWalkAnimationUpdates()
+		else
+			-- For other states (like Crouching), play normal state animation
+			self:PlayStateAnimation(animationName)
+		end
 	else
+		-- Stop walk animation updates if not moving
+		self:StopWalkAnimationUpdates()
+
 		-- If not moving, play the idle animation for this state
 		local idleAnimationName = self:GetIdleAnimationForState(newState)
 		if idleAnimationName then
@@ -421,7 +422,7 @@ end
 
 function AnimationController:GetIdleAnimationForState(state)
 	-- Map states to their idle animations
-	if state == "Walking" then
+	if state == "Walking" or state == "Sprinting" then
 		return "IdleStanding"
 	elseif state == "Crouching" then
 		return "IdleCrouching"
@@ -462,13 +463,21 @@ function AnimationController:OnMovementChanged(wasMoving, isMoving)
 	})
 
 	if isMoving then
-		-- Started moving - play movement animation
-		local animationName = Config.Animation.StateAnimations[currentState]
-		if animationName then
-			self:PlayStateAnimation(animationName)
+		-- Started moving - play movement animation or start directional updates
+		if currentState == "Walking" or currentState == "Sprinting" then
+			-- Start directional walking animation updates
+			self:StartWalkAnimationUpdates()
+		else
+			-- For other states, play normal state animation
+			local animationName = Config.Animation.StateAnimations[currentState]
+			if animationName then
+				self:PlayStateAnimation(animationName)
+			end
 		end
 	else
-		-- Stopped moving - play idle animation
+		-- Stopped moving - stop walk updates and play idle animation
+		self:StopWalkAnimationUpdates()
+
 		local idleAnimationName = self:GetIdleAnimationForState(currentState)
 		if idleAnimationName then
 			self:PlayIdleAnimation(idleAnimationName)
@@ -535,8 +544,9 @@ function AnimationController:PlayStateAnimation(animationName)
 	-- Play new animation if not already playing
 	if not track.IsPlaying then
 		local animData = Config.Animation.Animations[animationName]
-		self:PlayTrack(track, animData.FadeInTime, animData.Weight, animationName)
+		track:Play(animData.FadeInTime, animData.Weight)
 		self.CurrentStateAnimation = track
+		self:SetCurrentAnimation(animationName) -- Track for replication
 
 		if TestMode.Logging.LogAnimationSystem then
 			Log:Info("ANIMATION_CLIENT", "Playing state animation", {
@@ -545,7 +555,6 @@ function AnimationController:PlayStateAnimation(animationName)
 				FadeInTime = animData.FadeInTime,
 				Weight = animData.Weight,
 				IsPlaying = track.IsPlaying,
-				LocalPlaybackDisabled = Config.Animation.Replication.DisableLocalPlayback,
 			})
 			self:LogCurrentAnimationState()
 		end
@@ -604,8 +613,9 @@ function AnimationController:PlayIdleAnimation(animationName)
 	-- Play new idle animation if not already playing
 	if not track.IsPlaying then
 		local animData = Config.Animation.Animations[animationName]
-		self:PlayTrack(track, animData.FadeInTime, animData.Weight, animationName)
+		track:Play(animData.FadeInTime, animData.Weight)
 		self.CurrentIdleAnimation = track
+		self:SetCurrentAnimation(animationName) -- Track for replication
 
 		if TestMode.Logging.LogAnimationSystem then
 			Log:Info("ANIMATION_CLIENT", "Playing idle animation", {
@@ -613,7 +623,6 @@ function AnimationController:PlayIdleAnimation(animationName)
 				AnimationId = animData.Id,
 				FadeInTime = animData.FadeInTime,
 				Weight = animData.Weight,
-				LocalPlaybackDisabled = Config.Animation.Replication.DisableLocalPlayback,
 			})
 			self:LogCurrentAnimationState()
 		end
@@ -633,17 +642,13 @@ function AnimationController:PlayActionAnimation(animationName)
 
 	-- Action animations don't stop state/idle animations, they play on top
 	local animData = Config.Animation.Animations[animationName]
-	self:PlayTrack(track, animData.FadeInTime, animData.Weight, animationName)
+	track:Play(animData.FadeInTime, animData.Weight)
+	self:SetCurrentAnimation(animationName) -- Track for replication
 
 	Log:Debug("ANIMATION_CLIENT", "Playing action animation", { Animation = animationName })
 end
 
 function AnimationController:StopAllLocalAnimations()
-	-- Early return if local playback is disabled (no tracks playing)
-	if Config.Animation.Replication.DisableLocalPlayback then
-		return
-	end
-
 	for _, track in pairs(self.LocalAnimationTracks) do
 		if track.IsPlaying then
 			track:Stop()
@@ -1090,9 +1095,10 @@ function AnimationController:PlayAirborneAnimation(animationName, forceVariantIn
 	-- Play new airborne animation if not already playing
 	if not track.IsPlaying then
 		local animData = Config.Animation.Animations[animationName]
-		self:PlayTrack(track, animData.FadeInTime, animData.Weight, animationName)
+		track:Play(animData.FadeInTime, animData.Weight)
 		self.CurrentAirborneAnimation = track
 		self.LastAirborneAnimationTime = tick() -- Track start time for grace period (Edge Case Fix #1)
+		self:SetCurrentAnimation(animationName) -- Track for replication
 
 		if animationName == "JumpCancel" and TestMode.Logging.LogAnimationSystem then
 			Log:Info("ANIMATION_CLIENT", "JUMP CANCEL: Animation started playing", {
@@ -1102,7 +1108,6 @@ function AnimationController:PlayAirborneAnimation(animationName, forceVariantIn
 				FadeOutTime = animData.FadeOutTime,
 				IsLoop = animData.Loop,
 				SelectedVariant = selectedIndex,
-				LocalPlaybackDisabled = Config.Animation.Replication.DisableLocalPlayback,
 			})
 			self:LogCurrentAnimationState()
 		elseif TestMode.Logging.LogAnimationSystem then
@@ -1112,7 +1117,6 @@ function AnimationController:PlayAirborneAnimation(animationName, forceVariantIn
 				SelectedVariant = selectedIndex,
 				FadeInTime = animData.FadeInTime,
 				Weight = animData.Weight,
-				LocalPlaybackDisabled = Config.Animation.Replication.DisableLocalPlayback,
 			})
 			self:LogCurrentAnimationState()
 		end
@@ -1297,6 +1301,105 @@ function AnimationController:StopSlideAnimationUpdates()
 
 		Log:Debug("ANIMATION_CLIENT", "Stopped directional slide animation updates")
 	end
+end
+
+-- Directional walk animation management
+function AnimationController:StartWalkAnimationUpdates()
+	if not self.LocalCharacter or not self.LocalAnimator then
+		return
+	end
+
+	-- Stop any existing update connection
+	self:StopWalkAnimationUpdates()
+
+	-- Get CharacterController reference
+	self.CharacterController = ServiceRegistry:GetController("CharacterController")
+	if not self.CharacterController then
+		Log:Warn("ANIMATION_CLIENT", "CharacterController not found for directional walking")
+		return
+	end
+
+	-- Play initial walk animation
+	local initialAnimationName = self:GetCurrentWalkAnimationName()
+	self:PlayStateAnimation(initialAnimationName)
+	self.CurrentWalkAnimationName = initialAnimationName
+
+	-- Start RunService connection to check for animation changes
+	self.WalkAnimationUpdateConnection = RunService.Heartbeat:Connect(function()
+		-- Only update if walking or sprinting
+		local currentState = MovementStateManager:GetCurrentState()
+		if currentState ~= "Walking" and currentState ~= "Sprinting" then
+			-- Stop if no longer walking/sprinting
+			self:StopWalkAnimationUpdates()
+			return
+		end
+
+		-- Don't update if not moving (should be playing idle animation)
+		if not MovementStateManager:GetIsMoving() then
+			return
+		end
+
+		-- Don't update if airborne animation is playing
+		if self.CurrentAirborneAnimation and self.CurrentAirborneAnimation.IsPlaying then
+			return
+		end
+
+		-- Check if walk animation should change
+		local newAnimationName = self:GetCurrentWalkAnimationName()
+		if newAnimationName ~= self.CurrentWalkAnimationName then
+			if TestMode.Logging.LogAnimationSystem then
+				Log:Info("ANIMATION_CLIENT", "Walk direction changed", {
+					OldAnimation = self.CurrentWalkAnimationName,
+					NewAnimation = newAnimationName,
+				})
+			end
+
+			-- Switch to new directional animation
+			self:PlayStateAnimation(newAnimationName)
+			self.CurrentWalkAnimationName = newAnimationName
+		end
+	end)
+
+	if TestMode.Logging.LogAnimationSystem then
+		Log:Info("ANIMATION_CLIENT", "Started directional walk animation updates", {
+			InitialAnimation = initialAnimationName,
+		})
+	end
+end
+
+function AnimationController:StopWalkAnimationUpdates()
+	if self.WalkAnimationUpdateConnection then
+		self.WalkAnimationUpdateConnection:Disconnect()
+		self.WalkAnimationUpdateConnection = nil
+		self.CurrentWalkAnimationName = nil
+
+		if TestMode.Logging.LogAnimationSystem then
+			Log:Debug("ANIMATION_CLIENT", "Stopped directional walk animation updates")
+		end
+	end
+end
+
+function AnimationController:GetCurrentWalkAnimationName()
+	if not self.CharacterController then
+		return "WalkingForward" -- Default fallback
+	end
+
+	-- Get camera direction
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return "WalkingForward"
+	end
+
+	local cameraDirection = camera.CFrame.LookVector
+
+	-- Get movement direction from CharacterController
+	local movementDirection = self.CharacterController:CalculateMovementDirection()
+	if movementDirection.Magnitude < 0.1 then
+		return "WalkingForward" -- No movement, default to forward
+	end
+
+	-- Use WalkDirectionDetector to determine animation
+	return WalkDirectionDetector:GetWalkAnimationName(cameraDirection, movementDirection)
 end
 
 -- =============================================================================
@@ -1503,6 +1606,98 @@ function AnimationController:DumpAnimationState()
 	print("  Current Animation ID:", self.CurrentAnimationId)
 	print("  Last Replicated:", self.LastReplicatedAnimation or "nil")
 	print("===========================")
+end
+
+-- =============================================================================
+-- ANIMATION SPEED MANAGEMENT (Dynamic speed based on velocity)
+-- =============================================================================
+
+function AnimationController:StartAnimationSpeedUpdates()
+	-- Stop existing connection if any
+	if self.AnimationSpeedUpdateConnection then
+		self.AnimationSpeedUpdateConnection:Disconnect()
+		self.AnimationSpeedUpdateConnection = nil
+	end
+
+	-- Start updating animation speed every frame based on character velocity
+	self.AnimationSpeedUpdateConnection = RunService.Heartbeat:Connect(function()
+		self:UpdateAnimationSpeed()
+	end)
+
+	Log:Debug("ANIMATION_CLIENT", "Started animation speed updates")
+end
+
+function AnimationController:StopAnimationSpeedUpdates()
+	if self.AnimationSpeedUpdateConnection then
+		self.AnimationSpeedUpdateConnection:Disconnect()
+		self.AnimationSpeedUpdateConnection = nil
+		Log:Debug("ANIMATION_CLIENT", "Stopped animation speed updates")
+	end
+end
+
+function AnimationController:UpdateAnimationSpeed()
+	-- Update local character animation speed
+	if self.LocalCharacter then
+		local root = self.LocalCharacter:FindFirstChild("Root")
+		if root and root:IsA("BasePart") then
+			local velocity = root.AssemblyLinearVelocity
+			self:SetAnimationSpeedFromVelocity(velocity, self.CurrentStateAnimation, self.CurrentIdleAnimation)
+		end
+	end
+
+	-- Update other players' animation speeds
+	for character, animator in pairs(self.OtherCharacterAnimators) do
+		if character and character.Parent then
+			local root = character:FindFirstChild("Root")
+			if root and root:IsA("BasePart") then
+				local velocity = root.AssemblyLinearVelocity
+				local currentAnims = self.OtherCharacterCurrentAnimations[character]
+				if currentAnims then
+					-- Update both state and idle animations for other players
+					self:SetAnimationSpeedFromVelocity(velocity, currentAnims.State, currentAnims.Idle)
+				end
+			end
+		end
+	end
+end
+
+function AnimationController:SetAnimationSpeedFromVelocity(velocity, stateTrack, idleTrack)
+	if not velocity then
+		return
+	end
+
+	-- Calculate horizontal velocity magnitude (ignore Y component)
+	local horizontalVelocity = Vector3.new(velocity.X, 0, velocity.Z)
+	local speed = horizontalVelocity.Magnitude
+
+	-- Get configured speeds
+	local walkSpeed = Config.Gameplay.Character.WalkSpeed
+	local sprintSpeed = Config.Gameplay.Character.SprintSpeed
+
+	-- Calculate animation speed multiplier
+	-- When standing still (speed = 0): multiplier = 0
+	-- When at walk speed (speed = 15): multiplier = 1.0
+	-- When at sprint speed (speed = 25): multiplier = 1.67
+	local animationSpeed = 1.0
+	if speed > 0.1 then -- Only adjust speed if actually moving (prevent division issues)
+		animationSpeed = speed / walkSpeed
+	else
+		animationSpeed = 0 -- Pause animation when standing still
+	end
+
+	-- Clamp to reasonable range (0 to 3x speed)
+	animationSpeed = math.clamp(animationSpeed, 0, 3)
+
+	-- Apply to state animation (Walking, CrouchWalking, etc.)
+	if stateTrack and stateTrack.IsPlaying then
+		stateTrack:AdjustSpeed(animationSpeed)
+	end
+
+	-- Apply to idle animation (shouldn't be affected, but included for completeness)
+	if idleTrack and idleTrack.IsPlaying then
+		-- Idle animations always play at normal speed
+		idleTrack:AdjustSpeed(1.0)
+	end
 end
 
 return AnimationController

@@ -9,7 +9,7 @@ local AnimationConfig = {}
 AnimationConfig.AnimationEnum = {
 	IdleStanding = 1,
 	IdleCrouching = 2,
-	Walking = 3,
+	Walking = 3, -- Deprecated, use WalkingForward
 	CrouchWalking = 4,
 	SlidingForward = 5,
 	SlidingLeft = 6,
@@ -20,6 +20,10 @@ AnimationConfig.AnimationEnum = {
 	JumpCancel2 = 11,
 	JumpCancel3 = 12,
 	Falling = 13,
+	WalkingForward = 14,
+	WalkingLeft = 15,
+	WalkingRight = 16,
+	WalkingBackward = 17,
 	-- Add new animations here, max 255 (Uint8)
 }
 
@@ -39,8 +43,14 @@ AnimationConfig.AnimationIds = {
 	-- Movement States
 	IdleStanding = "rbxassetid://92194161569395",
 	IdleCrouching = "rbxassetid://103599706351149",
-	Walking = "rbxassetid://127474279678850",
+	Walking = "rbxassetid://127474279678850", -- Forward walking (deprecated, use WalkingForward)
 	CrouchWalking = "rbxassetid://135706990667062",
+
+	-- Walking animations (directional)
+	WalkingForward = "rbxassetid://127474279678850",
+	WalkingLeft = "rbxassetid://127474279678850", -- TODO: Replace with actual left walk animation
+	WalkingRight = "rbxassetid://127474279678850", -- TODO: Replace with actual right walk animation
+	WalkingBackward = "rbxassetid://127474279678850", -- TODO: Replace with actual backward walk animation
 
 	-- Sliding animations (directional)
 	SlidingForward = "rbxassetid://76147324851398",
@@ -96,7 +106,52 @@ AnimationConfig.Animations = {
 		FadeOutTime = 0.15,
 		Priority = Enum.AnimationPriority.Core,
 		Category = "State",
-		Description = "Walking movement animation",
+		Description = "Walking movement animation (deprecated, use WalkingForward)",
+	},
+
+	-- Directional Walking Animations
+	WalkingForward = {
+		Id = AnimationConfig.AnimationIds.WalkingForward,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.15,
+		FadeOutTime = 0.15,
+		Priority = Enum.AnimationPriority.Core,
+		Category = "State",
+		Description = "Forward walk animation (0° to ~60° from camera direction)",
+	},
+
+	WalkingLeft = {
+		Id = AnimationConfig.AnimationIds.WalkingLeft,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.15,
+		FadeOutTime = 0.15,
+		Priority = Enum.AnimationPriority.Core,
+		Category = "State",
+		Description = "Left walk animation (~60° to ~120° left of camera)",
+	},
+
+	WalkingRight = {
+		Id = AnimationConfig.AnimationIds.WalkingRight,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.15,
+		FadeOutTime = 0.15,
+		Priority = Enum.AnimationPriority.Core,
+		Category = "State",
+		Description = "Right walk animation (~60° to ~120° right of camera)",
+	},
+
+	WalkingBackward = {
+		Id = AnimationConfig.AnimationIds.WalkingBackward,
+		Loop = true,
+		Weight = 1.0,
+		FadeInTime = 0.15,
+		FadeOutTime = 0.15,
+		Priority = Enum.AnimationPriority.Core,
+		Category = "State",
+		Description = "Backward walk animation (~120° to ~240° behind camera)",
 	},
 
 	CrouchWalking = {
@@ -208,13 +263,16 @@ AnimationConfig.Animations = {
 -- Maps MovementStateManager states to animation names
 -- These animations play automatically when the state changes
 AnimationConfig.StateAnimations = {
-	Walking = "Walking", -- Playing when Walking state + moving
+	Walking = "WalkingForward", -- Deprecated, directional animations handled dynamically
+	Sprinting = "WalkingForward", -- Deprecated, directional animations handled dynamically
 	Crouching = "CrouchWalking", -- Playing when Crouching state + moving
+	-- Walking/Sprinting states use directional animations (handled dynamically by AnimationController)
+	-- Walking = "WalkingForward" | "WalkingLeft" | "WalkingRight" | "WalkingBackward" (determined by movement direction)
 	-- Sliding states use directional animations (handled dynamically by AnimationController)
-	-- Sliding = "SlidingForward" | "SlidingLateral" | "SlidingBackward" (determined by slide direction)
+	-- Sliding = "SlidingForward" | "SlidingLeft" | "SlidingRight" | "SlidingBackward" (determined by slide direction)
 
 	-- Idle animations (when not moving in a state)
-	IdleStanding = "IdleStanding", -- Playing when Walking state + not moving
+	IdleStanding = "IdleStanding", -- Playing when Walking/Sprinting state + not moving
 	IdleCrouching = "IdleCrouching", -- Playing when Crouching state + not moving
 }
 
@@ -230,7 +288,11 @@ AnimationConfig.Preloading = {
 	PreloadList = {
 		"IdleStanding",
 		"IdleCrouching",
-		"Walking",
+		"Walking", -- Deprecated
+		"WalkingForward",
+		"WalkingLeft",
+		"WalkingRight",
+		"WalkingBackward",
 		"CrouchWalking",
 		"SlidingForward",
 		"SlidingLeft",
@@ -256,12 +318,6 @@ AnimationConfig.Replication = {
 	-- Update rate for animation state replication (seconds)
 	-- Lower = more responsive, higher = less network usage
 	UpdateRate = 0.1, -- 10 times per second
-
-	-- Disable local playback for FPS games with viewmodels
-	-- When true: animations only replicate to other clients (not shown on local rig)
-	-- When false: animations play locally AND replicate to others (default behavior)
-	-- Note: Emote system (when implemented) can bypass this flag
-	DisableLocalPlayback = true,
 }
 
 -- =============================================================================

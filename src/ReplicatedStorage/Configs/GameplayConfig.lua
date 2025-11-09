@@ -76,6 +76,17 @@ GameplayConfig.Character = {
 	CrouchHeightReduction = 1.5,
 	CrouchSpeed = 10, -- Crouch speed (50% of WalkSpeed)
 
+	-- Directional walk/sprint animation zones (in degrees from camera direction)
+	DirectionalAnimations = {
+		ForwardAngle = 60, -- 0° to 60°: Forward walk
+		LateralStartAngle = 60, -- 60° to 120°: Right lateral walk
+		LateralEndAngle = 120,
+		BackwardStartAngle = 120, -- 120° to 240°: Backward walk
+		BackwardEndAngle = 240,
+		-- 240° to 300°: Left lateral walk (mirrors right)
+		-- 300° to 360°: Forward walk (wraps around)
+	},
+
 	-- Voice chat / Bubble chat humanoid positioning
 	HeadOffset = Vector3.new(0, 2, 0), -- Offset for minimal Head part from Root
 
