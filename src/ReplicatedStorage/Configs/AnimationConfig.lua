@@ -27,6 +27,9 @@ AnimationConfig.AnimationEnum = {
 	CrouchWalkingLeft = 19,
 	CrouchWalkingRight = 20,
 	CrouchWalkingBackward = 21,
+	WallBoostForward = 22,
+	WallBoostLeft = 23,
+	WallBoostRight = 24,
 	-- Add new animations here, max 255 (Uint8)
 }
 
@@ -73,7 +76,14 @@ AnimationConfig.AnimationIds = {
 		"http://www.roblox.com/asset/?id=119740380389552",
 	},
 
+	-- Wall Boost (deprecated, replaced by directional versions)
 	WallBoost = "rbxassetid://91422190532199",
+
+	-- Wall Boost animations (directional)
+	WallBoostForward = "rbxassetid://91422190532199", -- Forward/backward wall boost (TODO: Replace with actual animation)
+	WallBoostLeft = "rbxassetid://91422190532199", -- Left wall boost (TODO: Replace with actual animation)
+	WallBoostRight = "rbxassetid://91422190532199", -- Right wall boost (TODO: Replace with actual animation)
+
 	Falling = "rbxassetid://85806699990747",
 }
 
@@ -264,6 +274,7 @@ AnimationConfig.Animations = {
 		Description = "Jump cancel animation (plays once when canceling jump, randomly selected)",
 	},
 
+	-- Wall Boost animations (deprecated, kept for compatibility)
 	WallBoost = {
 		Id = AnimationConfig.AnimationIds.WallBoost,
 		Loop = false,
@@ -272,7 +283,41 @@ AnimationConfig.Animations = {
 		FadeOutTime = 0.15, -- Smooth blend to falling
 		Priority = Enum.AnimationPriority.Core,
 		Category = "Airborne",
-		Description = "Wall boost animation (plays once when jump cancel detects wall boost)",
+		Description = "Wall boost animation (deprecated, use directional versions)",
+	},
+
+	-- Directional Wall Boost Animations
+	WallBoostForward = {
+		Id = AnimationConfig.AnimationIds.WallBoostForward,
+		Loop = false,
+		Weight = 1.0,
+		FadeInTime = 0.05, -- Very fast for responsive feel
+		FadeOutTime = 0.15, -- Smooth blend to falling
+		Priority = Enum.AnimationPriority.Core,
+		Category = "Airborne",
+		Description = "Wall boost animation when moving forward/backward relative to camera",
+	},
+
+	WallBoostLeft = {
+		Id = AnimationConfig.AnimationIds.WallBoostLeft,
+		Loop = false,
+		Weight = 1.0,
+		FadeInTime = 0.05,
+		FadeOutTime = 0.15,
+		Priority = Enum.AnimationPriority.Core,
+		Category = "Airborne",
+		Description = "Wall boost animation when moving left relative to camera",
+	},
+
+	WallBoostRight = {
+		Id = AnimationConfig.AnimationIds.WallBoostRight,
+		Loop = false,
+		Weight = 1.0,
+		FadeInTime = 0.05,
+		FadeOutTime = 0.15,
+		Priority = Enum.AnimationPriority.Core,
+		Category = "Airborne",
+		Description = "Wall boost animation when moving right relative to camera",
 	},
 
 	Falling = {
@@ -335,6 +380,9 @@ AnimationConfig.Preloading = {
 		"SlidingBackward",
 		"Jump",
 		"JumpCancel",
+		"WallBoostForward",
+		"WallBoostLeft",
+		"WallBoostRight",
 		"Falling",
 	},
 }

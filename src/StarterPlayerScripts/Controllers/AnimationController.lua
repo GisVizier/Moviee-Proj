@@ -1257,6 +1257,21 @@ function AnimationController:TriggerJumpCancelAnimation()
 	self:PlayAirborneAnimation("JumpCancel")
 end
 
+-- Public API for triggering wall boost animation
+function AnimationController:TriggerWallBoostAnimation(cameraDirection, movementDirection)
+	if not cameraDirection or not movementDirection then
+		-- Fallback to forward animation
+		self:PlayAirborneAnimation("WallBoostForward")
+		return
+	end
+
+	-- Determine which directional animation to play
+	local WallBoostDirectionDetector = require(Locations.Modules.Utils.WallBoostDirectionDetector)
+	local animationName = WallBoostDirectionDetector:GetWallBoostAnimationName(cameraDirection, movementDirection)
+
+	self:PlayAirborneAnimation(animationName)
+end
+
 -- Directional slide animation management
 function AnimationController:StartSlideAnimationUpdates()
 	if not self.LocalCharacter or not self.LocalAnimator then

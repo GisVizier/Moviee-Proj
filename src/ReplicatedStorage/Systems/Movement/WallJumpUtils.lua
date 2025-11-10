@@ -217,11 +217,15 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles)
 		print("[WALL_JUMP] ✓ WALL JUMP EXECUTED! Charges remaining:", self.RemainingCharges, "NewVelocity:", newVelocity, "Wall:", wallData.Part.Name)
 	end
 
-	-- Trigger jump animation
+	-- Trigger wall boost animation (directional)
 	local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
 	local animationController = ServiceRegistry:GetController("AnimationController")
-	if animationController and animationController.TriggerJumpAnimation then
-		animationController:TriggerJumpAnimation()
+	if animationController and animationController.TriggerWallBoostAnimation then
+		-- Get current velocity direction (which includes the wall push and camera direction)
+		local velocityDirection = Vector3.new(newVelocity.X, 0, newVelocity.Z).Unit
+
+		-- Trigger directional wall boost animation
+		animationController:TriggerWallBoostAnimation(horizontalDirection, velocityDirection)
 	end
 
 	if TestMode.Logging.LogSlidingSystem then

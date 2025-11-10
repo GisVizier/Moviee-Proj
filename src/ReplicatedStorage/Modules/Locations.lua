@@ -205,6 +205,7 @@ Locations.Modules = {
 		Sera = utilsFolder.Sera,
 		SlideDirectionDetector = utilsFolder.SlideDirectionDetector,
 		WalkDirectionDetector = utilsFolder.WalkDirectionDetector,
+		WallBoostDirectionDetector = utilsFolder.WallBoostDirectionDetector,
 		InputDisplayUtil = utilsFolder.InputDisplayUtil,
 	} or {},
 }
