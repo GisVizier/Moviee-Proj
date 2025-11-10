@@ -202,14 +202,14 @@ GameplayConfig.Sliding = {
 		-- Uphill boost settings (activates when jump canceling while sliding uphill)
 		UphillBoost = {
 			Enabled = true,
-			SlopeThreshold = 0.4, -- Match sliding system's slope detection (same as line 133)
-			MinVerticalBoost = 15, -- Vertical boost on gentle uphill slopes (~5-15 degrees)
+			SlopeThreshold = 0.35, -- Match sliding system's slope detection (same as line 133)
+			MinVerticalBoost = 30, -- Vertical boost on gentle uphill slopes (~5-15 degrees)
 			MaxVerticalBoost = 85, -- Vertical boost on steep ramps (~30-45 degrees)
 			MaxSlopeAngle = 45, -- Maximum slope angle for boost calculation (matches MaxWalkableSlopeAngle)
 			ScalingExponent = 2, -- Curve shape: 1 = linear, 2 = quadratic (less boost on gentle slopes), 3 = cubic (even less)
 			HorizontalVelocityScale = 0.4, -- Percentage of current slide velocity to preserve (80%)
 			MinHorizontalVelocity = 5, -- Minimum horizontal boost velocity (studs/s)
-			MinUphillAlignment = -0.8, -- Minimum alignment with uphill direction to get boost (-1 = directly uphill, 0 = perpendicular, 1 = downhill)
+			MinUphillAlignment = -0.7, -- Minimum alignment with uphill direction to get boost (-1 = directly uphill, 0 = perpendicular, 1 = downhill)
 		},
 	},
 }
