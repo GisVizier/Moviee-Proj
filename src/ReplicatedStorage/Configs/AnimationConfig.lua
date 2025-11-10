@@ -61,19 +61,20 @@ AnimationConfig.AnimationIds = {
 
 	-- Sliding animations (directional)
 	SlidingForward = "rbxassetid://118234102824832",
-	SlidingLeft = "rbxassetid://103919833026732",
-	SlidingRight = "rbxassetid://115839407034478",
+	SlidingLeft = "rbxassetid://72860596067472",
+	SlidingRight = "rbxassetid://72860596067472",
 	SlidingBackward = "rbxassetid://72860596067472",
 
 	-- Airborne
-	Jump = "rbxassetid://120925601680926",
+	Jump = "rbxassetid://130318594637679",
 	JumpCancel = {
-		"http://www.roblox.com/asset/?id=94391649593262",
-		"http://www.roblox.com/asset/?id=105651157117244",
-		"http://www.roblox.com/asset/?id=94391649593262",
+		"http://www.roblox.com/asset/?id=119740380389552",
+		"http://www.roblox.com/asset/?id=119740380389552",
+		"http://www.roblox.com/asset/?id=119740380389552",
 	},
+
 	WallBoost = "rbxassetid://91422190532199",
-	Falling = "rbxassetid://126365996130405",
+	Falling = "rbxassetid://85806699990747",
 }
 
 -- =============================================================================

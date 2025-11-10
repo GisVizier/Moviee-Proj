@@ -230,8 +230,11 @@ function SlidingState:ExecuteJumpCancel(slideDirection, characterController)
 					-- Negative alignment means moving opposite to downhill (i.e., moving uphill)
 					local movementAlignment = direction:Dot(slopeDownhillDirection)
 
-					if movementAlignment < 0 then
-						-- Player is sliding uphill! Apply uphill boost
+					-- Check if player is moving uphill AND nearly directly up the slope
+					-- MinUphillAlignment is negative (e.g., -0.7 means must be within ~45° of directly uphill)
+					-- This prevents getting boost from moving sideways across a ramp
+					if movementAlignment < 0 and movementAlignment <= config.UphillBoost.MinUphillAlignment then
+						-- Player is sliding nearly directly uphill! Apply uphill boost
 						isUphillBoost = true
 
 						-- Calculate slope steepness factor (0 to 1) based on slope angle
@@ -258,6 +261,8 @@ function SlidingState:ExecuteJumpCancel(slideDirection, characterController)
 								SlopeDegrees = slopeDegrees,
 								SlopeStrength = slopeStrength,
 								MovementAlignment = movementAlignment,
+								RequiredAlignment = config.UphillBoost.MinUphillAlignment,
+								AlignmentAngleDegrees = math.deg(math.acos(math.clamp(-movementAlignment, 0, 1))),
 								VerticalBoost = verticalBoost,
 								HorizontalPower = horizontalPower,
 							})

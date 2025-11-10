@@ -209,6 +209,7 @@ GameplayConfig.Sliding = {
 			ScalingExponent = 2, -- Curve shape: 1 = linear, 2 = quadratic (less boost on gentle slopes), 3 = cubic (even less)
 			HorizontalVelocityScale = 0.4, -- Percentage of current slide velocity to preserve (80%)
 			MinHorizontalVelocity = 5, -- Minimum horizontal boost velocity (studs/s)
+			MinUphillAlignment = -0.8, -- Minimum alignment with uphill direction to get boost (-1 = directly uphill, 0 = perpendicular, 1 = downhill)
 		},
 	},
 }
