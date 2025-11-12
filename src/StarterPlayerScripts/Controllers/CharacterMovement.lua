@@ -68,6 +68,22 @@ function CharacterMovement:UpdateMovement(_deltaTime)
 	-- Update cached camera rotation once per frame for performance
 	self:UpdateCachedCameraRotation()
 
+	-- Cancel jump velocity while buffered slide is active (before checking grounded)
+	if SlidingSystem.IsSlideBuffered and not self.CharacterController.IsGrounded then
+		local primaryPart = self.CharacterController.PrimaryPart
+		if primaryPart then
+			local currentVelocity = primaryPart.AssemblyLinearVelocity
+			if currentVelocity.Y > 0 then
+				-- Cancel upward velocity while buffering, preserve horizontal
+				primaryPart.AssemblyLinearVelocity = Vector3.new(
+					currentVelocity.X,
+					math.min(currentVelocity.Y * 0.5, 0), -- Rapidly reduce upward velocity
+					currentVelocity.Z
+				)
+			end
+		end
+	end
+
 	self:CheckGrounded()
 
 	-- Log slope angle every second
@@ -75,6 +91,24 @@ function CharacterMovement:UpdateMovement(_deltaTime)
 
 	-- Check for buffered slide landing
 	if SlidingSystem.IsSlideBuffered and self.CharacterController.IsGrounded then
+		-- Apply strong downward force when landing with buffered slide
+		local primaryPart = self.CharacterController.PrimaryPart
+		if primaryPart then
+			local currentVelocity = primaryPart.AssemblyLinearVelocity
+			-- Apply strong downward velocity to immediately ground the character
+			primaryPart.AssemblyLinearVelocity = Vector3.new(
+				currentVelocity.X,
+				-50, -- Strong downward velocity to immediately ground the character
+				currentVelocity.Z
+			)
+			if TestMode.Logging.LogSlidingSystem then
+				LogService:Debug("SLIDING", "Applied grounding force on buffered landing", {
+					OriginalY = currentVelocity.Y,
+					NewY = -50,
+				})
+			end
+		end
+
 		-- Player has landed with a buffered slide - execute it with current direction
 		local currentDirection = self:CalculateMovementDirection()
 		local currentCameraAngle = math.deg(self.CharacterController.CachedCameraYAngle)
