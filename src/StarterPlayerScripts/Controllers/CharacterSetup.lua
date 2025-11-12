@@ -62,7 +62,10 @@ function CharacterSetup:InitializeController()
 
 	-- Connect to movement state changes to handle automatic crouch after slide
 	MovementStateManager:ConnectToStateChange(function(previousState, newState)
-		if previousState == MovementStateManager.States.Sliding and newState == MovementStateManager.States.Crouching then
+		if
+			previousState == MovementStateManager.States.Sliding
+			and newState == MovementStateManager.States.Crouching
+		then
 			-- Automatic crouch after slide - set up crouch state without cooldown penalty
 			self.CharacterController.CharacterState:HandleAutomaticCrouchAfterSlide()
 		end
@@ -313,7 +316,7 @@ function CharacterSetup:OnCharacterSpawned(character)
 			-- Later: Emote system will temporarily make rig visible during emotes
 
 			-- Define which parts to show when testing
-			local limbPartsToShow = { "Left Arm", "Right Arm", "Left Leg", "Right Leg" }
+			local limbPartsToShow = { "Torso", "Left Leg", "Right Leg" } --{ "Left Arm", "Right Arm", "Left Leg", "Right Leg" }
 			local limbPartsSet = {}
 			for _, partName in ipairs(limbPartsToShow) do
 				limbPartsSet[partName] = true

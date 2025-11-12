@@ -40,7 +40,7 @@ WallJumpUtils.HasResetThisLanding = true -- Track if charges were already reset 
 	@param primaryPart - The character's primary part (Root)
 	@param raycastParams - RaycastParams for wall detection
 	@param cameraAngles - Vector2(yaw, pitch) in degrees from CameraController
-	@param characterController - Character controller for accessing sprint state (optional)
+	@param characterController - Character controller for accessing sprint state and movement direction (optional)
 
 	@return success (boolean) - True if wall jump was executed, false otherwise
 	@return wallData (table or nil) - Wall detection data if wall was found
@@ -156,8 +156,8 @@ function WallJumpUtils:AttemptWallJump(character, primaryPart, raycastParams, ca
 
 	print("[WALL_JUMP] Wall detected! Part:", wallData.Part.Name, "Distance:", wallData.Distance)
 
-	-- Execute wall jump
-	self:ExecuteWallJump(primaryPart, wallData, cameraAngles)
+	-- Execute wall jump (pass characterController for movement direction)
+	self:ExecuteWallJump(primaryPart, wallData, cameraAngles, characterController)
 
 	return true, wallData
 end
@@ -168,8 +168,9 @@ end
 	@param primaryPart - The character's primary part
 	@param wallData - Wall detection data from WallDetectionUtils
 	@param cameraAngles - Vector2(yaw, pitch) in degrees from CameraController
+	@param characterController - Character controller for accessing movement direction (optional)
 ]]
-function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles)
+function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles, characterController)
 	local config = Config.Gameplay.Character.WallJump
 
 	-- Get current velocity
@@ -217,15 +218,19 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles)
 		print("[WALL_JUMP] ✓ WALL JUMP EXECUTED! Charges remaining:", self.RemainingCharges, "NewVelocity:", newVelocity, "Wall:", wallData.Part.Name)
 	end
 
-	-- Trigger wall boost animation (directional)
+	-- Trigger wall boost animation (directional based on player input)
 	local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
 	local animationController = ServiceRegistry:GetController("AnimationController")
 	if animationController and animationController.TriggerWallBoostAnimation then
-		-- Get current velocity direction (which includes the wall push and camera direction)
-		local velocityDirection = Vector3.new(newVelocity.X, 0, newVelocity.Z).Unit
+		-- Get movement input direction from character controller (just like walking animations)
+		local movementDirection
+		if characterController and characterController.CalculateMovementDirection then
+			movementDirection = characterController:CalculateMovementDirection()
+		end
 
 		-- Trigger directional wall boost animation
-		animationController:TriggerWallBoostAnimation(horizontalDirection, velocityDirection)
+		-- Uses camera direction and movement input (not velocity)
+		animationController:TriggerWallBoostAnimation(horizontalDirection, movementDirection)
 	end
 
 	if TestMode.Logging.LogSlidingSystem then

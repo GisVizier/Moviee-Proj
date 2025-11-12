@@ -8,13 +8,13 @@ local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
 local Config = require(Locations.Modules.Config)
 
 --[[
-	Determines which directional wall boost animation to play based on the angle
-	between camera direction and movement direction at the time of wall jump.
+	Determines which directional wall boost animation to play based on the player's
+	movement input direction relative to the camera (same as walking animations).
 
-	Zones (similar to walk animations):
-	- Forward: Moving forward or backward (0° to ~90° and 270° to 360°)
-	- Right: Moving right relative to camera (~90° to ~180°)
-	- Left: Moving left relative to camera (~180° to ~270°)
+	Zones:
+	- Forward: Moving forward or backward (0° to ~60° and 300° to 360°, or 120° to 240°)
+	- Right: Moving right (60° to 120°)
+	- Left: Moving left (240° to 300°)
 
 	Returns: "Forward", "Left", or "Right"
 ]]
@@ -56,20 +56,26 @@ function WallBoostDirectionDetector:GetWallBoostAnimationType(cameraDirection, m
 		angleDegrees = angleDegrees + 360
 	end
 
-	-- Wall boost animation zones (simplified to 3 animations)
-	-- 0° = moving in camera direction (forward)
-	-- 180° = moving opposite to camera (backward, but uses forward animation)
-	-- 90° = moving right
-	-- 270° = moving left
+	-- Get angle thresholds from config (same as walking animations)
+	local forwardAngle = Config.Gameplay.Character.DirectionalAnimations.ForwardAngle
+	local lateralStart = Config.Gameplay.Character.DirectionalAnimations.LateralStartAngle
+	local lateralEnd = Config.Gameplay.Character.DirectionalAnimations.LateralEndAngle
+	local backwardStart = Config.Gameplay.Character.DirectionalAnimations.BackwardStartAngle
+	local backwardEnd = Config.Gameplay.Character.DirectionalAnimations.BackwardEndAngle
 
-	-- Forward/Backward zone: 0-90° and 270-360° (includes forward and backward movement)
-	if angleDegrees <= 90 or angleDegrees >= 270 then
+	-- Determine zone based on angle from camera forward direction (same logic as walk animations)
+	-- Forward/Backward both use "Forward" animation
+	if angleDegrees <= forwardAngle or angleDegrees >= (360 - forwardAngle) then
+		-- Moving with camera (forward)
 		return "Forward"
-	-- Right zone: 90-180°
-	elseif angleDegrees > 90 and angleDegrees <= 180 then
+	elseif angleDegrees >= lateralStart and angleDegrees <= lateralEnd then
+		-- Right lateral zone (60° to 120°)
 		return "Right"
-	-- Left zone: 180-270°
+	elseif angleDegrees >= backwardStart and angleDegrees <= backwardEnd then
+		-- Moving away from camera (backward, but uses Forward animation)
+		return "Forward"
 	else
+		-- Left lateral zone (240° to 300°)
 		return "Left"
 	end
 end

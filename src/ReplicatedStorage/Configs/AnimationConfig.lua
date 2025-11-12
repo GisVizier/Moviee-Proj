@@ -81,8 +81,8 @@ AnimationConfig.AnimationIds = {
 
 	-- Wall Boost animations (directional)
 	WallBoostForward = "rbxassetid://91422190532199", -- Forward/backward wall boost (TODO: Replace with actual animation)
-	WallBoostLeft = "rbxassetid://91422190532199", -- Left wall boost (TODO: Replace with actual animation)
-	WallBoostRight = "rbxassetid://91422190532199", -- Right wall boost (TODO: Replace with actual animation)
+	WallBoostLeft = "rbxassetid://90421525780071", -- Left wall boost (TODO: Replace with actual animation)
+	WallBoostRight = "rbxassetid://111217739777976", -- Right wall boost (TODO: Replace with actual animation)
 
 	Falling = "rbxassetid://85806699990747",
 }
