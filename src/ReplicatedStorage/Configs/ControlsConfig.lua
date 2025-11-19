@@ -130,10 +130,10 @@ ControlsConfig.CustomizableControllerKeybinds = {
 
 ControlsConfig.Camera = {
 	-- Basic camera settings
-	FieldOfView = 100, -- Default FOV in degrees (Roblox default is 70)
+	FieldOfView = 80, -- Default FOV in degrees (Roblox default is 70)
 
 	-- Character rotation settings (AlignOrientation)
-	Smoothness = 100, -- AlignOrientation responsiveness for character rotation (higher = snappier, lower = smoother)
+	Smoothness = 350, -- AlignOrientation responsiveness for character rotation (higher = snappier, lower = smoother)
 
 	-- Input sensitivity
 	MouseSensitivity = 0.4,
@@ -146,10 +146,10 @@ ControlsConfig.Camera = {
 	-- Angle limits and smoothing (unified - no more duplicate settings)
 	MinVerticalAngle = -80,
 	MaxVerticalAngle = 80,
-	AngleSmoothness = 35, -- Lower = smoother but more lag, Higher = snappier but less smooth. 15 is a sweet spot for buttery smooth with slight oversaturation
+	AngleSmoothness = 267, -- Lower = smoother but more lag, Higher = snappier but less smooth. 15 is a sweet spot for buttery smooth with slight oversaturation
 
 	-- First person positioning
-	FirstPersonOffset = Vector3.new(0, 0, -0.4),
+	FirstPersonOffset = Vector3.new(0, 0.25, -1),
 
 	-- Crouch camera settings (uses GameplayConfig.Character.CrouchHeightReduction for offset amount)
 	EnableCrouchTransitionSmoothing = true, -- Set to false for instant positioning

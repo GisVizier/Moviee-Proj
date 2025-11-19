@@ -13,7 +13,6 @@ local LogService = require(Locations.Modules.Systems.Core.LogService)
 local MovementStateManager = require(Locations.Modules.Systems.Movement.MovementStateManager)
 local SlidingSystem = require(Locations.Modules.Systems.Movement.SlidingSystem)
 local WallJumpUtils = require(Locations.Modules.Systems.Movement.WallJumpUtils)
-local DoubleJumpUtils = require(Locations.Modules.Systems.Movement.DoubleJumpUtils)
 local TestMode = require(Locations.Modules.TestMode)
 local RemoteEvents = require(Locations.Modules.RemoteEvents)
 
@@ -243,9 +242,6 @@ function CharacterMovement:CheckGrounded()
 
 		-- Reset wall jump charges when landing
 		WallJumpUtils:ResetCharges()
-
-		-- Reset double jump charges when landing
-		DoubleJumpUtils:ResetCharges()
 	end
 
 	-- Detect landing after jump for slide buffering (only if we have a recorded jump)

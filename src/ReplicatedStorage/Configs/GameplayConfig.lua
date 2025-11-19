@@ -41,22 +41,12 @@ GameplayConfig.Character = {
 		Cooldown = 5, -- Cooldown after using all charges (seconds)
 	},
 
-	-- Double jump settings
-	DoubleJump = {
-		Enabled = false, -- Enable/disable double jumping
-		VerticalBoost = 40, -- Vertical velocity applied on double jump (studs/s)
-		HorizontalBoost = 20, -- Small horizontal boost in movement direction (studs/s)
-		MaxCharges = 1, -- Number of double jumps allowed before landing (1 = single double jump)
-		RequireAirborne = true, -- Require player to be airborne (not grounded)
-		ExcludeDuringSlide = true, -- Prevent double jumping during slide state
-	},
-
 	-- Movement physics
 	MovementForce = 206.7, -- How fast character accelerates - higher = more responsive
 	FrictionMultiplier = 0.67, -- How fast momentum decays when no input (lower = more momentum retention)
 	AirControlMultiplier = 0.35,
 	AirResistance = 0.175, -- Proportional air resistance for sliding when airborne (percentage velocity loss per second)
-	AirborneSlideDownforce = 100, -- Constant downward force applied when airborne during slide (studs/s²)
+	AirborneSlideDownforce = 270, -- Constant downward force applied when airborne during slide (studs/s²)
 
 	-- Ground detection raycast settings - tweak if characters float or sink
 	GroundRayOffset = 0.25,

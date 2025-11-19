@@ -9,7 +9,6 @@ local MovementStateManager = require(Locations.Modules.Systems.Movement.Movement
 local SlidingSystem = require(Locations.Modules.Systems.Movement.SlidingSystem)
 local MovementUtils = require(Locations.Modules.Systems.Movement.MovementUtils)
 local WallJumpUtils = require(Locations.Modules.Systems.Movement.WallJumpUtils)
-local DoubleJumpUtils = require(Locations.Modules.Systems.Movement.DoubleJumpUtils)
 local Config = require(Locations.Modules.Config)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
 local TestMode = require(Locations.Modules.TestMode)
@@ -291,44 +290,11 @@ function MovementInputProcessor:HandleWallJump()
 		end
 	else
 		if TestMode.Logging.LogSlidingSystem then
-			LogService:Debug("INPUT", "Wall jump failed - attempting double jump")
+			LogService:Debug("INPUT", "Wall jump failed")
 		end
 
-		-- Wall jump failed, try double jump
-		self:HandleDoubleJump()
-	end
-end
-
-function MovementInputProcessor:HandleDoubleJump()
-	print("[INPUT] HandleDoubleJump called - attempting double jump")
-
-	if TestMode.Logging.LogSlidingSystem then
-		LogService:Debug("INPUT", "Attempting double jump", {
-			IsGrounded = self.CharacterController.IsGrounded,
-			TimeSinceGrounded = tick() - self.CharacterController.LastGroundedTime,
-		})
-	end
-
-	-- Attempt double jump (pass full camera angles for 3D direction, same as wall jump)
-	local cameraAngles = self.CharacterController.LastCameraAngles or Vector2.new(0, 0)
-	local doubleJumpSucceeded = DoubleJumpUtils:AttemptDoubleJump(
-		self.CharacterController.Character,
-		self.CharacterController.PrimaryPart,
-		self.CharacterController.RaycastParams,
-		cameraAngles
-	)
-
-	-- Always mark as executed after double jump attempt to prevent holding button from spamming attempts
-	self:MarkJumpExecuted()
-
-	if doubleJumpSucceeded then
-		if TestMode.Logging.LogSlidingSystem then
-			LogService:Info("INPUT", "Double jump executed successfully")
-		end
-	else
-		if TestMode.Logging.LogSlidingSystem then
-			LogService:Debug("INPUT", "Double jump failed - no charges or requirements not met")
-		end
+		-- Wall jump failed, mark as executed to prevent spam
+		self:MarkJumpExecuted()
 	end
 end
 
