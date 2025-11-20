@@ -81,7 +81,8 @@ function MovementInputProcessor:OnJumpPressed()
 	end
 
 	-- Process jump immediately based on current state
-	self:ProcessJumpInput()
+	-- Wall jumps are handled here only (not in continuous ProcessJumpInput loop)
+	self:ProcessJumpInput(true) -- true = immediate press, allows wall jump
 end
 
 function MovementInputProcessor:OnJumpReleased()
@@ -124,7 +125,7 @@ function MovementInputProcessor:UpdateAutoJump()
 	self.WasGroundedLastFrame = isGroundedNow
 end
 
-function MovementInputProcessor:ProcessJumpInput()
+function MovementInputProcessor:ProcessJumpInput(isImmediatePress)
 	if not self.JumpPressed or self.JumpExecuted then
 		return
 	end
@@ -133,18 +134,8 @@ function MovementInputProcessor:ProcessJumpInput()
 		return
 	end
 
-	-- Check cooldown first
-	local currentTime = tick()
-	local timeSinceLastJump = currentTime - self.LastJumpTime
-	if timeSinceLastJump < Config.Gameplay.Cooldowns.Jump then
-		if TestMode.Logging.LogSlidingSystem then
-			LogService:Debug("INPUT", "Jump on cooldown", {
-				TimeSinceLastJump = timeSinceLastJump,
-				CooldownRequired = Config.Gameplay.Cooldowns.Jump,
-			})
-		end
-		return
-	end
+	-- isImmediatePress is true only when called from OnJumpPressed (not from update loop)
+	isImmediatePress = isImmediatePress or false
 
 	-- Route to appropriate handler based on current state
 	local currentState = MovementStateManager:GetCurrentState()
@@ -156,7 +147,7 @@ function MovementInputProcessor:ProcessJumpInput()
 		self:HandleCoyoteTimeJumpCancel()
 	else
 		-- Handle all other states (Walking, Crouching, or airborne with buffered slides) as normal jump
-		self:HandleNormalJump()
+		self:HandleNormalJump(isImmediatePress)
 	end
 end
 
@@ -216,7 +207,7 @@ function MovementInputProcessor:HandleCoyoteTimeJumpCancel()
 end
 
 
-function MovementInputProcessor:HandleNormalJump()
+function MovementInputProcessor:HandleNormalJump(isImmediatePress)
 	if TestMode.Logging.LogSlidingSystem then
 		local timeSinceGrounded = tick() - self.CharacterController.LastGroundedTime
 		LogService:Info("INPUT", "PROCESSING NORMAL JUMP", {
@@ -225,14 +216,32 @@ function MovementInputProcessor:HandleNormalJump()
 			TimeSinceGrounded = timeSinceGrounded,
 			CoyoteTimeWindow = Config.Gameplay.Character.CoyoteTime,
 			CurrentState = MovementStateManager:GetCurrentState(),
+			IsImmediatePress = isImmediatePress,
 			PrimaryPartPosition = self.CharacterController.PrimaryPart
 					and self.CharacterController.PrimaryPart.Position
 				or nil,
 		})
 	end
 
-	-- Execute if grounded OR in coyote time
-	if self.CharacterController:IsInCoyoteTime() then
+	-- Check if this is a wall jump attempt (immediate press while airborne, even during coyote time)
+	-- Wall jumps take priority over grounded jumps when player is clearly airborne
+	local shouldAttemptWallJump = isImmediatePress and not self.CharacterController.IsGrounded
+
+	-- Execute if grounded OR in coyote time (but not if attempting wall jump)
+	if self.CharacterController:IsInCoyoteTime() and not shouldAttemptWallJump then
+		-- Check jump cooldown for grounded/coyote jumps only
+		local currentTime = tick()
+		local timeSinceLastJump = currentTime - self.LastJumpTime
+		if timeSinceLastJump < Config.Gameplay.Cooldowns.Jump then
+			if TestMode.Logging.LogSlidingSystem then
+				LogService:Debug("INPUT", "Normal jump on cooldown", {
+					TimeSinceLastJump = timeSinceLastJump,
+					CooldownRequired = Config.Gameplay.Cooldowns.Jump,
+				})
+			end
+			return
+		end
+
 		local jumpSucceeded = MovementUtils:ApplyJump(
 			self.CharacterController.PrimaryPart,
 			self.CharacterController.IsGrounded,
@@ -252,9 +261,17 @@ function MovementInputProcessor:HandleNormalJump()
 				LogService:Info("INPUT", "Normal jump failed")
 			end
 		end
-	else
-		-- Not grounded or in coyote time - try wall jump
+	elseif shouldAttemptWallJump then
+		-- Wall jump attempt (immediate press while airborne) - no cooldown, bypasses coyote time
 		self:HandleWallJump()
+	else
+		-- Continuous loop call while airborne - don't attempt wall jump
+		-- Mark as executed to prevent loop from continuing
+		self:MarkJumpExecuted()
+
+		if TestMode.Logging.LogSlidingSystem then
+			LogService:Debug("INPUT", "Airborne but not immediate press - blocking wall jump attempt")
+		end
 	end
 end
 
@@ -278,10 +295,11 @@ function MovementInputProcessor:HandleWallJump()
 		self.CharacterController
 	)
 
-	if wallJumpSucceeded then
-		-- Always mark as executed after successful wall jump to prevent holding button from spamming attempts
-		self:MarkJumpExecuted()
+	-- Always mark as executed to prevent holding jump from continuously checking
+	-- This ensures wall jump only checks once per key press, not every frame while held
+	self:MarkJumpExecuted()
 
+	if wallJumpSucceeded then
 		if TestMode.Logging.LogSlidingSystem then
 			LogService:Info("INPUT", "Wall jump executed successfully", {
 				WallDistance = wallData and wallData.Distance or nil,
@@ -290,11 +308,8 @@ function MovementInputProcessor:HandleWallJump()
 		end
 	else
 		if TestMode.Logging.LogSlidingSystem then
-			LogService:Debug("INPUT", "Wall jump failed")
+			LogService:Debug("INPUT", "Wall jump failed - no wall detected")
 		end
-
-		-- Wall jump failed, mark as executed to prevent spam
-		self:MarkJumpExecuted()
 	end
 end
 
