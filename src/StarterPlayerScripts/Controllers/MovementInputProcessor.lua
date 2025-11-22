@@ -264,14 +264,6 @@ function MovementInputProcessor:HandleNormalJump(isImmediatePress)
 	elseif shouldAttemptWallJump then
 		-- Wall jump attempt (immediate press while airborne) - no cooldown, bypasses coyote time
 		self:HandleWallJump()
-	else
-		-- Continuous loop call while airborne - don't attempt wall jump
-		-- Mark as executed to prevent loop from continuing
-		self:MarkJumpExecuted()
-
-		if TestMode.Logging.LogSlidingSystem then
-			LogService:Debug("INPUT", "Airborne but not immediate press - blocking wall jump attempt")
-		end
 	end
 end
 

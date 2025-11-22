@@ -188,7 +188,7 @@ GameplayConfig.Sliding = {
 		MaxHorizontalPower = 50.7, -- Maximum horizontal power (reduced from 120 for less aggressive jumps)
 		VelocityScaling = 0.4, -- Multiplier for current slide velocity (reduced from 0.75)
 		MomentumPreservation = 0.55, -- How much existing horizontal momentum to preserve (reduced from 0.4)
-		CoyoteTime = 0.36, -- Grace period after slide stops to still allow jump cancel
+		CoyoteTime = 0.1067, -- Grace period after slide stops to still allow jump cancel
 
 		-- Uphill boost settings (activates when jump canceling while sliding uphill)
 		UphillBoost = {
