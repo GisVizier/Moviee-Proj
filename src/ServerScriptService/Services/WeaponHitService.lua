@@ -15,6 +15,7 @@ local RemoteEvents = require(Locations.Modules.RemoteEvents)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
 local HitscanSystem = require(Locations.Modules.Weapons.Systems.HitscanSystem)
 local WeaponConfig = require(Locations.Modules.Weapons.Configs)
+local HealthSystem = require(Locations.Modules.Systems.Character.HealthSystem)
 
 -- Configuration (tolerance-based validation)
 local MAX_DISTANCE_TOLERANCE = 50 -- studs - accounts for lag and movement
@@ -81,18 +82,6 @@ function WeaponHitService:ValidateAndProcessHit(player: Player, hitData: any)
 		return
 	end
 
-	-- Time validation - reject hits that are too old
-	local currentTime = os.clock()
-	local timeDiff = currentTime - (hitData.Timestamp or 0)
-	if timeDiff > MAX_TIME_TOLERANCE then
-		LogService:Warn("WEAPON_HIT", "Hit too old", {
-			Player = player.Name,
-			TimeDiff = timeDiff,
-			MaxTolerance = MAX_TIME_TOLERANCE,
-		})
-		return
-	end
-
 	-- If no hit, just log and return (client missed)
 	if not hitData.HitPosition then
 		LogService:Debug("WEAPON_HIT", "Client missed shot", {
@@ -102,82 +91,32 @@ function WeaponHitService:ValidateAndProcessHit(player: Player, hitData: any)
 		return
 	end
 
-	-- Distance validation - check if hit is within weapon range + tolerance
-	local shooterPosition = character.PrimaryPart.Position
-	local clientDistance = (hitData.HitPosition - shooterPosition).Magnitude
+	-- CLIENT-TRUSTED MODE: Accept all client hits without validation
+	-- Use client-provided data directly (no server raycast, no distance/time checks)
+	local isHeadshot = hitData.IsHeadshot or false
+	local targetPlayer = hitData.TargetPlayer
+	local distance = hitData.Distance or 0
 
-	-- Get max range from weapon config
-	local maxRange = 500 -- Default
-	if weaponConfig.Damage and weaponConfig.Damage.MaxRange then
-		maxRange = weaponConfig.Damage.MaxRange
-	elseif weaponConfig.Raycast and weaponConfig.Raycast.MaxRange then
-		maxRange = weaponConfig.Raycast.MaxRange
-	elseif weaponConfig.Attack and weaponConfig.Attack.Range then
-		maxRange = weaponConfig.Attack.Range
-	end
+	if targetPlayer then
+		-- Calculate final damage (with distance falloff if applicable)
+		local finalDamage = self:CalculateDamage(weaponConfig, distance, isHeadshot)
 
-	if clientDistance > maxRange + MAX_DISTANCE_TOLERANCE then
-		LogService:Warn("WEAPON_HIT", "Distance check failed", {
-			Player = player.Name,
-			Distance = clientDistance,
-			MaxRange = maxRange,
-			Tolerance = MAX_DISTANCE_TOLERANCE,
+		-- Apply damage
+		local hitPartName = hitData.HitPartName or "Unknown"
+		self:ApplyDamage(targetPlayer, finalDamage, player, isHeadshot, hitPartName)
+
+		LogService:Info("WEAPON_HIT", "Hit confirmed", {
+			Shooter = player.Name,
+			Target = targetPlayer.Name,
+			Damage = finalDamage,
+			Headshot = isHeadshot,
+			Distance = distance,
+			HitPart = hitPartName,
 		})
-		return
-	end
-
-	-- Server-side raycast validation
-	-- We raycast from the shooter's current position toward the target
-	local direction = hitData.Direction
-	if not direction or typeof(direction) ~= "Vector3" then
-		LogService:Warn("WEAPON_HIT", "Invalid direction vector", { Player = player.Name })
-		return
-	end
-
-	-- Perform server raycast
-	local serverResult = HitscanSystem:PerformRaycast(shooterPosition, direction, character, tostring(player.UserId))
-
-	if serverResult then
-		-- Check if server hit is close to client hit (within tolerance)
-		local hitDifference = (serverResult.Position - hitData.HitPosition).Magnitude
-
-		if hitDifference < MAX_DISTANCE_TOLERANCE then
-			-- Valid hit - determine headshot and apply damage
-			local isHeadshot = HitscanSystem:IsHeadshot(serverResult.Instance)
-			local targetPlayer = HitscanSystem:GetPlayerFromHit(serverResult.Instance)
-
-			if targetPlayer then
-				-- Calculate final damage (with distance falloff if applicable)
-				local finalDamage = self:CalculateDamage(weaponConfig, serverResult.Distance, isHeadshot)
-
-				-- Apply damage
-				self:ApplyDamage(targetPlayer, finalDamage, player, isHeadshot, serverResult.Instance.Name)
-
-				LogService:Debug("WEAPON_HIT", "Valid hit confirmed", {
-					Shooter = player.Name,
-					Target = targetPlayer.Name,
-					Damage = finalDamage,
-					Headshot = isHeadshot,
-					Distance = serverResult.Distance,
-					HitPart = serverResult.Instance.Name,
-				})
-			else
-				LogService:Warn("WEAPON_HIT", "Could not find target player from hit", {
-					Player = player.Name,
-					HitPart = serverResult.Instance:GetFullName(),
-				})
-			end
-		else
-			LogService:Warn("WEAPON_HIT", "Hit position mismatch", {
-				Player = player.Name,
-				Difference = hitDifference,
-				Tolerance = MAX_DISTANCE_TOLERANCE,
-			})
-		end
 	else
-		LogService:Debug("WEAPON_HIT", "Server raycast found no hit", {
+		LogService:Debug("WEAPON_HIT", "Client hit non-player object", {
 			Player = player.Name,
-			Weapon = hitData.WeaponName,
+			HitPosition = hitData.HitPosition,
 		})
 	end
 end
@@ -239,8 +178,8 @@ function WeaponHitService:ApplyDamage(
 	isHeadshot: boolean,
 	hitPartName: string
 )
-	-- TODO: Integrate with health system when implemented
-	-- For now, just broadcast the damage event for client-side visual feedback
+	-- Apply damage through HealthSystem
+	local killed = HealthSystem:DamagePlayer(targetPlayer, damage, shooterPlayer, isHeadshot)
 
 	LogService:Info("WEAPON_HIT", "Damage applied", {
 		Target = targetPlayer.Name,
@@ -248,6 +187,7 @@ function WeaponHitService:ApplyDamage(
 		Damage = damage,
 		Headshot = isHeadshot,
 		HitPart = hitPartName,
+		Killed = killed,
 	})
 
 	-- Broadcast damage to all clients for visual feedback (blood effects, damage numbers, etc.)
@@ -259,10 +199,6 @@ function WeaponHitService:ApplyDamage(
 		HitPart = hitPartName,
 		Timestamp = os.clock(),
 	})
-
-	-- TODO: When health system is implemented:
-	-- local healthService = require(Locations.Modules.Services.HealthService)
-	-- healthService:DamagePlayer(targetPlayer, damage, shooterPlayer)
 end
 
 return WeaponHitService

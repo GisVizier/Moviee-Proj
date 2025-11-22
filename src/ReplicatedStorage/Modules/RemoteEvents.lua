@@ -55,6 +55,14 @@ local EVENT_DEFINITIONS = {
 		description = "Fired when server applies damage to a player (for client visual feedback)",
 	},
 
+	-- Health system events
+	{
+		name = "PlayerHealthChanged",
+		description = "Fired when player health changes (damage, healing, spawn)",
+	},
+	{ name = "PlayerKilled", description = "Fired when a player is killed" },
+	{ name = "PlayerDied", description = "Fired when client detects death (fall, etc.) and reports to server" },
+
 	-- Custom replication system events (using UnreliableRemoteEvent for high-frequency updates)
 	-- UnreliableRemoteEvent is CRITICAL here - prevents Roblox throttling at 60Hz
 	-- RemoteEvent at 60Hz causes ~24% artificial packet loss due to throttling

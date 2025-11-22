@@ -9,6 +9,7 @@ local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
 local RemoteEvents = require(Locations.Modules.RemoteEvents)
 local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
 local CrouchUtils = require(Locations.Modules.Systems.Character.CrouchUtils)
+local HealthSystem = require(Locations.Modules.Systems.Character.HealthSystem)
 local Config = require(Locations.Modules.Config)
 local Log = require(Locations.Modules.Systems.Core.LogService)
 local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
@@ -25,6 +26,9 @@ CharacterService.IsClientSetupComplete = {} -- Track if client has completed cha
 
 function CharacterService:Init()
 	Log:RegisterCategory("CHARACTER", "Player character spawning and management")
+
+	-- Initialize HealthSystem
+	HealthSystem:Init()
 
 	-- Cache character template for performance
 	characterTemplate = ServerStorage.Models:WaitForChild("Character")
@@ -184,6 +188,9 @@ function CharacterService:SpawnCharacter(player)
 	-- Setup Humanoid for VC and bubble chat
 	self:SetupHumanoid(characterModel)
 
+	-- Setup health tracking for player
+	HealthSystem:SetupPlayer(player, 150) -- 150 max health as requested
+
 	-- NOTE: Death detection is handled CLIENT-SIDE (client has the physics-enabled Root part)
 	-- Server's HumanoidRootPart is anchored and doesn't move, so checking Y position here won't work
 
@@ -256,6 +263,9 @@ function CharacterService:CleanupPlayerData(player)
 			garbageCollector:UntrackObject(trackingId)
 		end
 	end
+
+	-- Clean up health tracking
+	HealthSystem:CleanupPlayer(player)
 
 	self.ActiveCharacters[player] = nil
 

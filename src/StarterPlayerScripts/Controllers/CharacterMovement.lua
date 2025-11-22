@@ -334,13 +334,13 @@ function CharacterMovement:CheckDeath()
 	local deathThreshold = Config.Gameplay.Character.DeathYThreshold
 
 	if currentPosition.Y < deathThreshold then
-		LogService:Info("CHARACTER", "Death detected (fell off map) - requesting respawn", {
+		LogService:Info("CHARACTER", "Death detected (fell off map)", {
 			Position = currentPosition,
 			Threshold = deathThreshold,
 		})
 
-		-- Request respawn from server
-		RemoteEvents:FireServer("RequestRespawn")
+		-- Notify server of death (server will handle respawn via HealthSystem)
+		RemoteEvents:FireServer("PlayerDied")
 
 		-- Disable movement loop to prevent further updates until respawn
 		if self.CharacterController.Connection then

@@ -10,6 +10,7 @@ local Attack = {}
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 -- Modules
 local Locations = require(ReplicatedStorage.Modules.Locations)
@@ -96,6 +97,7 @@ function Attack.Execute(weaponInstance)
 	local raycastResult = HitscanSystem:PerformRaycast(origin, direction, character, tostring(player.UserId))
 
 	-- DEBUG: Visualize raycast path
+	local isHeadshotHit = false
 	if raycastResult then
 		beamAttachment1.WorldPosition = raycastResult.Position
 
@@ -103,10 +105,18 @@ function Attack.Execute(weaponInstance)
 		local isHitboxHit = HitscanSystem:IsHitboxPart(raycastResult.Instance)
 
 		if isHitboxHit then
-			beam.Color = ColorSequence.new(Color3.new(0, 1, 0)) -- Green = player hit
-			print("[Revolver] DEBUG - HIT PLAYER HITBOX!")
+			-- Check if headshot
+			isHeadshotHit = HitscanSystem:IsHeadshot(raycastResult.Instance)
+
+			if isHeadshotHit then
+				beam.Color = ColorSequence.new(Color3.new(1, 0, 0)) -- Red = headshot
+				print("[Revolver] DEBUG - HEADSHOT!")
+			else
+				beam.Color = ColorSequence.new(Color3.new(0, 1, 0)) -- Green = body shot
+				print("[Revolver] DEBUG - HIT PLAYER BODY!")
+			end
 		else
-			beam.Color = ColorSequence.new(Color3.new(1, 1, 0)) -- Yellow = wall/object hit
+			beam.Color = ColorSequence.new(Color3.new(0, 0, 0)) -- Black = wall/object hit
 			print("[Revolver] DEBUG - Hit wall/object (not a player)")
 		end
 
@@ -116,7 +126,7 @@ function Attack.Execute(weaponInstance)
 		print("[Revolver] DEBUG - Distance:", raycastResult.Distance)
 	else
 		beamAttachment1.WorldPosition = origin + direction
-		beam.Color = ColorSequence.new(Color3.new(1, 0, 0)) -- Red = complete miss
+		beam.Color = ColorSequence.new(Color3.new(0, 0, 0)) -- Black = complete miss
 		print("[Revolver] DEBUG - No hit detected at all (missed everything)")
 	end
 
@@ -125,10 +135,38 @@ function Attack.Execute(weaponInstance)
 	beam.Width0 = 0.1
 	beam.Width1 = 0.1
 	beam.FaceCamera = true
+	beam.Transparency = NumberSequence.new(0) -- Start fully opaque
 	beam.Parent = workspace.Terrain
 
-	-- Cleanup after 2 seconds
-	task.delay(2, function()
+	-- Fade out and cleanup after duration
+	local fadeOutDuration = 0.5 -- Time to fade out (seconds)
+	local totalDuration = 2 -- Total time before cleanup (seconds)
+
+	-- Manual fade using NumberSequence (since it can't be tweened directly)
+	task.delay(totalDuration - fadeOutDuration, function()
+		if beam and beam.Parent then
+			-- Smoothly fade out by interpolating transparency over time
+			local startTime = tick()
+			local fadeConnection
+			fadeConnection = RunService.RenderStepped:Connect(function()
+				local elapsed = tick() - startTime
+				local alpha = math.min(elapsed / fadeOutDuration, 1)
+
+				if beam and beam.Parent then
+					beam.Transparency = NumberSequence.new(alpha) -- 0 to 1
+				end
+
+				if alpha >= 1 then
+					if fadeConnection then
+						fadeConnection:Disconnect()
+					end
+				end
+			end)
+		end
+	end)
+
+	-- Cleanup after total duration
+	task.delay(totalDuration, function()
 		beam:Destroy()
 		beamAttachment0:Destroy()
 		beamAttachment1:Destroy()
