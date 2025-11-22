@@ -132,6 +132,7 @@ local replicatedStorage = Locations.Services.ReplicatedStorage
 local modulesFolder = safeWaitForChild(replicatedStorage, "Modules", 5)
 local systemsFolder = safeWaitForChild(replicatedStorage, "Systems", 5)
 local utilsFolder = safeWaitForChild(replicatedStorage, "Utils", 5)
+local weaponsFolder = safeWaitForChild(replicatedStorage, "Weapons", 5)
 
 -- Cache system subfolders
 local movementSystemsFolder, characterSystemsFolder, coreSystemsFolder
@@ -139,6 +140,20 @@ if systemsFolder then
 	movementSystemsFolder = safeWaitForChild(systemsFolder, "Movement", 3)
 	characterSystemsFolder = safeWaitForChild(systemsFolder, "Character", 3)
 	coreSystemsFolder = safeWaitForChild(systemsFolder, "Core", 3)
+end
+
+-- Cache weapon subfolders
+local weaponActionsFolder, weaponConfigsFolder, weaponManagersFolder
+local gunActionsFolder, meleeActionsFolder
+if weaponsFolder then
+	weaponActionsFolder = safeWaitForChild(weaponsFolder, "Actions", 3)
+	weaponConfigsFolder = safeWaitForChild(weaponsFolder, "Configs", 3)
+	weaponManagersFolder = safeWaitForChild(weaponsFolder, "Managers", 3)
+
+	if weaponActionsFolder then
+		gunActionsFolder = safeWaitForChild(weaponActionsFolder, "Gun", 3)
+		meleeActionsFolder = safeWaitForChild(weaponActionsFolder, "Melee", 3)
+	end
 end
 
 Locations.Modules = {
@@ -207,6 +222,24 @@ Locations.Modules = {
 		WallBoostDirectionDetector = utilsFolder.WallBoostDirectionDetector,
 		InputDisplayUtil = utilsFolder.InputDisplayUtil,
 	} or {},
+
+	-- Weapons (weapon system modules)
+	Weapons = {
+		Configs = weaponConfigsFolder,
+		Managers = weaponManagersFolder and {
+			WeaponManager = weaponManagersFolder.WeaponManager,
+		} or {},
+		Actions = {
+			Gun = gunActionsFolder and {
+				BaseGun = gunActionsFolder.BaseGun,
+				Revolver = gunActionsFolder.Revolver,
+			} or {},
+			Melee = meleeActionsFolder and {
+				BaseMelee = meleeActionsFolder.BaseMelee,
+				Knife = meleeActionsFolder.Knife,
+			} or {},
+		},
+	},
 }
 
 Locations.RemoteEvents = modulesFolder and modulesFolder.RemoteEvents

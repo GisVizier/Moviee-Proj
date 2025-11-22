@@ -28,7 +28,9 @@
       "Bash(do if ! grep -q \"require\" \"$file\")",
       "Bash(then echo \"$file\" fi done)",
       "Bash(rojo sourcemap:*)",
-      "Bash(cat:*)"
+      "Bash(cat:*)",
+      "Bash(nul)",
+      "Bash(tree:*)"
     ],
     "deny": [],
     "ask": []
