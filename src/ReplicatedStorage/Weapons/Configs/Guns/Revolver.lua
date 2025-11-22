@@ -22,10 +22,8 @@ RevolverConfig.Damage = {
 	-- Headshot damage is applied when hitting the head hitbox
 	HeadshotDamage = 85,
 
-	-- Damage falloff (optional, for future implementation)
-	MinRange = 0, -- Range where max damage is dealt (studs)
-	MaxRange = 200, -- Range where min damage is dealt (studs)
-	MinDamageMultiplier = 0.5, -- Multiplier at max range (50% damage at max range)
+	-- No damage falloff for revolver (always full damage at any range)
+	-- MinRange, MaxRange, MinDamageMultiplier intentionally omitted
 }
 
 -- =============================================================================
