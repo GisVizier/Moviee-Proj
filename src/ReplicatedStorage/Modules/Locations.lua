@@ -143,12 +143,13 @@ if systemsFolder then
 end
 
 -- Cache weapon subfolders
-local weaponActionsFolder, weaponConfigsFolder, weaponManagersFolder
+local weaponActionsFolder, weaponConfigsFolder, weaponManagersFolder, weaponSystemsFolder
 local gunActionsFolder, meleeActionsFolder
 if weaponsFolder then
 	weaponActionsFolder = safeWaitForChild(weaponsFolder, "Actions", 3)
 	weaponConfigsFolder = safeWaitForChild(weaponsFolder, "Configs", 3)
 	weaponManagersFolder = safeWaitForChild(weaponsFolder, "Managers", 3)
+	weaponSystemsFolder = safeWaitForChild(weaponsFolder, "Systems", 3)
 
 	if weaponActionsFolder then
 		gunActionsFolder = safeWaitForChild(weaponActionsFolder, "Gun", 3)
@@ -228,6 +229,9 @@ Locations.Modules = {
 		Configs = weaponConfigsFolder,
 		Managers = weaponManagersFolder and {
 			WeaponManager = weaponManagersFolder.WeaponManager,
+		} or {},
+		Systems = weaponSystemsFolder and {
+			HitscanSystem = weaponSystemsFolder.HitscanSystem,
 		} or {},
 		Actions = {
 			Gun = gunActionsFolder and {

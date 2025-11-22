@@ -30,9 +30,6 @@ function Equip.Execute(weaponInstance)
 	-- Set equipped state
 	weaponInstance.State.Equipped = true
 
-	-- Simulate equip time
-	task.wait(config.Timing.EquipTime)
-
 	print("[Revolver] Equipped successfully")
 end
 

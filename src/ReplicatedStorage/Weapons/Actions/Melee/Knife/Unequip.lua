@@ -32,9 +32,6 @@ function Unequip.Execute(weaponInstance)
 	-- Reset combo count
 	weaponInstance.State.ComboCount = 0
 
-	-- Simulate unequip time
-	task.wait(config.Timing.UnequipTime)
-
 	print("[Knife] Unequipped successfully")
 end
 

@@ -204,7 +204,20 @@ function ClientCharacterSetup:SetupVisualCharacter(serverCharacter)
 	-- Parent Hitbox to character (if it was cloned)
 	if hitbox then
 		hitbox.Parent = serverCharacter
-		Log:Debug("CLIENT_CHAR_SETUP", "Parented Hitbox to character", {
+
+		-- Configure hitbox parts for weapon hit detection
+		for _, hitboxPart in pairs(hitbox:GetChildren()) do
+			if hitboxPart:IsA("BasePart") then
+				hitboxPart.CanQuery = true -- Enable for raycasting
+				hitboxPart.CanCollide = false
+				hitboxPart.CanTouch = true
+				hitboxPart.Massless = true
+				hitboxPart.Anchored = false
+				hitboxPart.CollisionGroup = "Hitboxes" -- Assign to Hitboxes collision group
+			end
+		end
+
+		Log:Debug("CLIENT_CHAR_SETUP", "Parented and configured Hitbox to character", {
 			Character = serverCharacter.Name,
 		})
 	end

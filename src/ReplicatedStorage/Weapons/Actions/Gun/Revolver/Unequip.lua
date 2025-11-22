@@ -29,9 +29,6 @@ function Unequip.Execute(weaponInstance)
 	-- Clear equipped state
 	weaponInstance.State.Equipped = false
 
-	-- Simulate unequip time
-	task.wait(config.Timing.UnequipTime)
-
 	print("[Revolver] Unequipped successfully")
 end
 

@@ -32,9 +32,6 @@ function Inspect.Execute(weaponInstance)
 	-- TODO: Play inspect animation
 	-- TODO: Temporarily disable other actions during inspect
 
-	-- Simulate inspect time
-	task.wait(config.Timing.InspectTime)
-
 	print("[Revolver] Inspect complete")
 end
 

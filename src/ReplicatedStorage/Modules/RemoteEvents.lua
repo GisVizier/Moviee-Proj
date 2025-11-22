@@ -48,6 +48,13 @@ local EVENT_DEFINITIONS = {
 	{ name = "PlayAnimation", description = "Fired when server tells client to play an animation on a character" },
 	{ name = "StopAnimation", description = "Fired when server tells client to stop an animation on a character" },
 
+	-- Weapon system events
+	{ name = "WeaponFired", description = "Fired when client shoots a weapon (sends hit data for server validation)" },
+	{
+		name = "PlayerDamaged",
+		description = "Fired when server applies damage to a player (for client visual feedback)",
+	},
+
 	-- Custom replication system events (using UnreliableRemoteEvent for high-frequency updates)
 	-- UnreliableRemoteEvent is CRITICAL here - prevents Roblox throttling at 60Hz
 	-- RemoteEvent at 60Hz causes ~24% artificial packet loss due to throttling

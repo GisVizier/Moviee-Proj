@@ -10,6 +10,7 @@ local LogService = require(Locations.Modules.Systems.Core.LogService)
 
 -- Constants
 local PLAYER_COLLISION_GROUP = "Players"
+local HITBOX_COLLISION_GROUP = "Hitboxes"
 
 function CollisionGroupService:Init()
 	LogService:RegisterCategory("COLLISION", "Player collision group management")
@@ -36,6 +37,24 @@ function CollisionGroupService:Init()
 	else
 		LogService:Error("COLLISION", "Failed to configure player collision", { Error = setError })
 	end
+
+	-- Register collision group for hitboxes (used for weapon hit detection)
+	local hitboxSuccess, hitboxError = pcall(function()
+		PhysicsService:RegisterCollisionGroup(HITBOX_COLLISION_GROUP)
+	end)
+
+	if hitboxSuccess then
+		LogService:Info("COLLISION", "Created hitbox collision group")
+	else
+		LogService:Debug("COLLISION", "Hitbox collision group already exists or failed to create", { Error = hitboxError })
+	end
+
+	-- Hitboxes should not physically collide with anything (CanCollide=false anyway)
+	-- But they should be raycastable via CollisionGroup filter
+	pcall(function()
+		PhysicsService:CollisionGroupSetCollidable(HITBOX_COLLISION_GROUP, HITBOX_COLLISION_GROUP, false)
+		PhysicsService:CollisionGroupSetCollidable(HITBOX_COLLISION_GROUP, PLAYER_COLLISION_GROUP, false)
+	end)
 
 	LogService:Info("COLLISION", "CollisionGroupService initialized")
 end
@@ -71,6 +90,51 @@ function CollisionGroupService:SetCharacterCollisionGroup(character)
 
 	if success then
 		LogService:Debug("COLLISION", "Character collision group set successfully", {
+			Character = character.Name,
+			PartsProcessed = partsProcessed,
+		})
+	end
+
+	return success
+end
+
+function CollisionGroupService:SetHitboxCollisionGroup(character)
+	if not character or not character:IsA("Model") then
+		LogService:Warn("COLLISION", "Invalid character provided to SetHitboxCollisionGroup")
+		return false
+	end
+
+	local hitboxFolder = character:FindFirstChild("Hitbox")
+	if not hitboxFolder then
+		LogService:Warn("COLLISION", "No Hitbox folder found in character", { Character = character.Name })
+		return false
+	end
+
+	local success = true
+	local partsProcessed = 0
+
+	-- Apply Hitboxes collision group to all hitbox parts
+	for _, hitboxPart in pairs(hitboxFolder:GetChildren()) do
+		if hitboxPart:IsA("BasePart") then
+			local partSuccess, partError = pcall(function()
+				hitboxPart.CollisionGroup = HITBOX_COLLISION_GROUP
+			end)
+
+			if partSuccess then
+				partsProcessed = partsProcessed + 1
+			else
+				LogService:Warn("COLLISION", "Failed to set hitbox collision group for part", {
+					Character = character.Name,
+					Part = hitboxPart.Name,
+					Error = partError,
+				})
+				success = false
+			end
+		end
+	end
+
+	if success then
+		LogService:Debug("COLLISION", "Hitbox collision group set successfully", {
 			Character = character.Name,
 			PartsProcessed = partsProcessed,
 		})

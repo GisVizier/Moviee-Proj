@@ -32,9 +32,6 @@ function Inspect.Execute(weaponInstance)
 	-- TODO: Play inspect animation (knife flip, twirl, etc.)
 	-- TODO: Temporarily disable other actions during inspect
 
-	-- Simulate inspect time
-	task.wait(config.Timing.InspectTime)
-
 	print("[Knife] Inspect complete")
 end
 

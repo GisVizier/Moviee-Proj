@@ -133,4 +133,21 @@ function CollisionUtils:CreateInclusionRaycastParams(
 	return params
 end
 
+--[[
+	Creates RaycastParams specifically for weapon hit detection
+	Uses whitelist (Include) filtering to only hit Hitbox parts
+	@param targetHitboxFolders - Array of Hitbox folders to target
+	@return Configured RaycastParams optimized for weapon raycasts
+]]
+function CollisionUtils:CreateWeaponRaycastParams(targetHitboxFolders: { Instance }): RaycastParams
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include -- Whitelist only hitboxes
+	params.FilterDescendantsInstances = targetHitboxFolders
+	params.IgnoreWater = true -- Bullets pass through water
+	params.RespectCanCollide = false -- CRITICAL: Hitbox parts have CanCollide=false
+	params.CollisionGroup = "Hitboxes" -- Use Hitboxes collision group for performance
+
+	return params
+end
+
 return CollisionUtils
