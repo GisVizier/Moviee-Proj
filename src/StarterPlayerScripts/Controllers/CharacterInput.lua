@@ -87,23 +87,9 @@ function CharacterInput:HandleSlideInput(isCrouching)
 			})
 		end
 	else
-		-- Stop slide when crouch is released - use internal state to avoid race conditions
-		if SlidingSystem.IsSliding then
-			-- Check clearance first before stopping slide
-			if
-				CrouchUtils:IsVisuallycrouched(self.CharacterController.Character)
-				and not self.CharacterController.CharacterState:CanUncrouch()
-			then
-				-- No clearance available - stop slide but transition to crouch state and wait for clearance
-				SlidingSystem:StopSlide(true, false) -- true = transition to crouch, false = don't remove visual immediately
-				self.CharacterController.CharacterState:StartUncrouchChecking()
-				return -- Don't uncrouch yet, wait for clearance
-			else
-				-- Clearance available or not visually crouched - stop slide normally
-				SlidingSystem:StopSlide(false, true) -- false = transition to walking, true = remove visual immediately
-				self.CharacterController.CharacterState:StopUncrouchChecking()
-			end
-		end
+		-- Crouch released - DO NOT stop active slides
+		-- Slides can only be canceled by jump canceling, not by releasing crouch input
+		-- (No action needed when crouch is released during slide)
 	end
 end
 
@@ -217,33 +203,19 @@ function CharacterInput:HandleCrouchWithSlidePriority(isCrouching)
 		-- No slide possible - fall back to regular crouch behavior
 		self:HandleCrouch(isCrouching)
 	else
-		-- Crouch input released - ONLY process if actually sliding or buffering
-		-- This prevents race conditions where input state flickers
-		if SlidingSystem.IsSliding then
-			-- Check clearance first before stopping slide
-			if
-				CrouchUtils:IsVisuallycrouched(self.CharacterController.Character)
-				and not self.CharacterController.CharacterState:CanUncrouch()
-			then
-				-- No clearance available - stop slide but transition to crouch state and wait for clearance
-				SlidingSystem:StopSlide(true, false) -- true = transition to crouch, false = don't remove visual immediately
-				self.CharacterController.CharacterState:StartUncrouchChecking()
-				return -- Don't uncrouch yet, wait for clearance
-			else
-				-- Clearance available or not visually crouched - stop slide normally
-				SlidingSystem:StopSlide(false, true) -- false = transition to walking, true = remove visual immediately
-				self.CharacterController.CharacterState:StopUncrouchChecking()
-			end
-		elseif SlidingSystem.IsSlideBuffered then
-			-- Cancel slide buffer when crouch is released
+		-- Crouch input released
+		-- DO NOT stop active slides - slides can only be canceled by jump canceling
+		-- Only handle normal crouch release if in crouch state (not sliding)
+		if SlidingSystem.IsSlideBuffered then
+			-- Cancel slide buffer when crouch is released (only affects buffering, not active slides)
 			SlidingSystem:CancelSlideBuffer("Crouch input released during buffer")
 			-- Transfer slide cooldown to crouch so it still applies
 			SlidingSystem:TransferSlideCooldownToCrouch(self.CharacterController)
-		elseif MovementStateManager:IsCrouching() then
-			-- Only handle normal crouch release if we're actually in crouch state
-			-- This prevents processing spurious input releases during slides
+		elseif MovementStateManager:IsCrouching() and not SlidingSystem.IsSliding then
+			-- Only handle normal crouch release if we're in crouch state AND not actively sliding
 			self:HandleCrouch(isCrouching)
 		end
+		-- Note: Active slides continue regardless of crouch input release
 	end
 end
 
