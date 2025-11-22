@@ -93,6 +93,16 @@ function ClientCharacterSetup:SetupVisualCharacter(serverCharacter)
 	-- Clone Rig for visual representation
 	local rig = templateRig:Clone()
 
+	-- Clone Hitbox for hit detection (if it exists in template)
+	local hitbox = nil
+	local templateHitbox = characterTemplate:FindFirstChild("Hitbox")
+	if templateHitbox then
+		hitbox = templateHitbox:Clone()
+		Log:Debug("CLIENT_CHAR_SETUP", "Cloned Hitbox from template", {
+			Character = serverCharacter.Name,
+		})
+	end
+
 	-- Get player for avatar application
 	local player = game.Players:GetPlayerFromCharacter(serverCharacter)
 	if player then
@@ -191,8 +201,24 @@ function ClientCharacterSetup:SetupVisualCharacter(serverCharacter)
 	-- Parent Rig to character
 	rig.Parent = serverCharacter
 
+	-- Parent Hitbox to character (if it was cloned)
+	if hitbox then
+		hitbox.Parent = serverCharacter
+		Log:Debug("CLIENT_CHAR_SETUP", "Parented Hitbox to character", {
+			Character = serverCharacter.Name,
+		})
+	end
+
 	-- Re-configure all parts after parenting (catches any property resets from parenting)
 	ConfigureRigParts()
+
+	-- Setup hitbox welds if Hitbox model exists
+	local hitboxSetupSuccess = CrouchUtils:SetupHitboxWelds(serverCharacter)
+	if hitboxSetupSuccess then
+		Log:Info("CLIENT_CHAR_SETUP", "Hitbox welds setup complete", { Character = serverCharacter.Name })
+	else
+		Log:Debug("CLIENT_CHAR_SETUP", "No hitbox to setup or setup failed", { Character = serverCharacter.Name })
+	end
 
 	-- Keep the DescendantAdded listener active for character lifetime
 	-- This ensures any late-loading accessories/parts are configured

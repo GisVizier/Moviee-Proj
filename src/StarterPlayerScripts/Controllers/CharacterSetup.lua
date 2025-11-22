@@ -231,9 +231,10 @@ function CharacterSetup:OnCharacterSpawned(character)
 	end
 
 	-- Clone ALL missing parts from template (Root, Collider, Rig that server didn't have)
+	-- EXCLUDE Hitbox for local player (only needed for other players' hit detection)
 	for _, templatePart in pairs(characterTemplate:GetChildren()) do
-		-- Only clone if this part doesn't exist yet
-		if not character:FindFirstChild(templatePart.Name) then
+		-- Only clone if this part doesn't exist yet AND it's not a Hitbox
+		if not character:FindFirstChild(templatePart.Name) and templatePart.Name ~= "Hitbox" then
 			local newObject = templatePart:Clone()
 			newObject.Parent = character
 		end

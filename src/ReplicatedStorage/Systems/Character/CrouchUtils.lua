@@ -64,6 +64,88 @@ function CrouchUtils:SetupRigOnlyWelds(character)
 	return true
 end
 
+-- Setup hitbox welds for replicated characters (other players only)
+function CrouchUtils:SetupHitboxWelds(character)
+	if not character or not character.PrimaryPart then
+		return false
+	end
+
+	local hitboxFolder = character:FindFirstChild("Hitbox")
+	local rig = character:FindFirstChild("Rig")
+
+	if not hitboxFolder or not rig then
+		return false
+	end
+
+	-- Mapping of hitbox parts to rig parts
+	local hitboxToRigMapping = {
+		Body = "Torso",
+		Head = "Head",
+		LeftLeg = "Left Leg",
+		RightLeg = "Right Leg",
+		LeftArm = "Left Arm",
+		RightArm = "Right Arm",
+	}
+
+	-- Get character template to calculate proper offsets
+	local characterTemplate = ReplicatedStorage:FindFirstChild("CharacterTemplate")
+	if not characterTemplate then
+		warn("CharacterTemplate not found in ReplicatedStorage")
+		return false
+	end
+
+	local templateHitbox = characterTemplate:FindFirstChild("Hitbox")
+	local templateRig = characterTemplate:FindFirstChild("Rig")
+
+	if not templateHitbox or not templateRig then
+		warn("CharacterTemplate missing Hitbox or Rig model")
+		return false
+	end
+
+	-- Weld each hitbox part to its corresponding rig part
+	for hitboxPartName, rigPartName in pairs(hitboxToRigMapping) do
+		local hitboxPart = hitboxFolder:FindFirstChild(hitboxPartName)
+		local rigPart = rig:FindFirstChild(rigPartName)
+
+		if hitboxPart and rigPart then
+			-- Calculate offset from template
+			local templateHitboxPart = templateHitbox:FindFirstChild(hitboxPartName)
+			local templateRigPart = templateRig:FindFirstChild(rigPartName)
+
+			local offsetCFrame = CFrame.new()
+			if templateHitboxPart and templateRigPart then
+				-- Calculate relative offset: rigPart's inverse * hitboxPart position
+				offsetCFrame = templateRigPart.CFrame:Inverse() * templateHitboxPart.CFrame
+			end
+
+			-- Configure hitbox part properties
+			hitboxPart.Massless = true
+			hitboxPart.CanCollide = false
+			hitboxPart.CanQuery = true -- Enable for raycasting/hit detection
+			hitboxPart.CanTouch = true -- Enable for touch-based hit detection
+			hitboxPart.Anchored = false -- Must be unanchored for weld to work
+
+			-- Create weld from rig part to hitbox part
+			local success, err = pcall(function()
+				WeldUtils:CreateWeld(rigPart, hitboxPart, hitboxPartName .. "HitboxWeld", offsetCFrame, CFrame.new())
+			end)
+
+			if not success then
+				warn("Failed to create hitbox weld for", hitboxPartName, ":", err)
+			end
+		else
+			if not hitboxPart then
+				warn("Hitbox part not found:", hitboxPartName)
+			end
+			if not rigPart then
+				warn("Rig part not found:", rigPartName)
+			end
+		end
+	end
+
+	return true
+end
+
 function CrouchUtils:SetupLegacyWelds(character)
 	if not character or not character.PrimaryPart then
 		return false
