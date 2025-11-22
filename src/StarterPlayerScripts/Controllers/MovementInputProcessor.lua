@@ -287,11 +287,11 @@ function MovementInputProcessor:HandleWallJump()
 		self.CharacterController
 	)
 
-	-- Always mark as executed to prevent holding jump from continuously checking
-	-- This ensures wall jump only checks once per key press, not every frame while held
-	self:MarkJumpExecuted()
-
 	if wallJumpSucceeded then
+		-- Only mark as executed if wall jump actually succeeded
+		-- This prevents failed wall jump attempts from starting the jump cooldown
+		self:MarkJumpExecuted()
+
 		if TestMode.Logging.LogSlidingSystem then
 			LogService:Info("INPUT", "Wall jump executed successfully", {
 				WallDistance = wallData and wallData.Distance or nil,
@@ -299,6 +299,10 @@ function MovementInputProcessor:HandleWallJump()
 			})
 		end
 	else
+		-- Wall jump failed - mark as executed to prevent continuous checking while holding jump
+		-- but DON'T update LastJumpTime (cooldown) since no actual jump occurred
+		self.JumpExecuted = true
+
 		if TestMode.Logging.LogSlidingSystem then
 			LogService:Debug("INPUT", "Wall jump failed - no wall detected")
 		end
