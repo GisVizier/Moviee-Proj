@@ -433,9 +433,7 @@ function SlidingSystem:UpdateSlide(deltaTime)
 	-- Check if we're still sliding using internal state (don't rely on state manager during update)
 	-- The state manager can be externally modified, causing premature slide stops
 	if not self.IsSliding or not self.PrimaryPart then
-		-- Check if player is still holding crouch input
-		local shouldTransitionToCrouch = self.CharacterController and self.CharacterController.IsCrouching
-		self:StopSlide(shouldTransitionToCrouch) -- transition to crouch only if still holding crouch
+		self:StopSlide(true) -- true = automatic stop, transition to crouch
 		return
 	end
 
@@ -604,9 +602,8 @@ function SlidingSystem:UpdateSlide(deltaTime)
 
 	-- Stop slide if too slow
 	if self.SlideVelocity <= slideConfig.MinVelocity then
-		-- Check if player is still holding crouch input
-		local shouldTransitionToCrouch = self.CharacterController and self.CharacterController.IsCrouching
-		self:StopSlide(shouldTransitionToCrouch) -- transition to crouch only if still holding crouch
+		-- Always transition to crouch
+		self:StopSlide(true) -- true = transition to crouch
 		return
 	end
 end
