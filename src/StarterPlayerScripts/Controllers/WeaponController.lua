@@ -20,6 +20,8 @@ local localPlayer = Players.LocalPlayer
 -- State
 WeaponController.CurrentWeapon = nil
 WeaponController.IsInputConnected = false
+WeaponController.IsFiring = false
+WeaponController.FireConnection = nil
 
 --[[
 	Initialize the weapon controller
@@ -102,19 +104,109 @@ function WeaponController:SetupInput()
 		return
 	end
 
-	-- Fire weapon on left mouse button
+	-- Handle input began (mouse button pressed, reload key)
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if gameProcessed then return end
 
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			self:FireWeapon()
+			self:StartFiring()
 		elseif input.KeyCode == Enum.KeyCode.R then
 			self:ReloadWeapon()
 		end
 	end)
 
+	-- Handle input ended (mouse button released)
+	UserInputService.InputEnded:Connect(function(input, gameProcessed)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			self:StopFiring()
+		end
+	end)
+
 	self.IsInputConnected = true
 	LogService:Info("WEAPON", "Weapon input connected (Left Mouse = Fire, R = Reload)")
+end
+
+--[[
+	Start firing the weapon (called when mouse button is pressed)
+]]
+function WeaponController:StartFiring()
+	if self.IsFiring then
+		return
+	end
+
+	self.IsFiring = true
+
+	-- Check fire mode
+	if not self.CurrentWeapon then
+		self.IsFiring = false
+		return
+	end
+
+	local fireMode = self.CurrentWeapon.Config.FireRate.FireMode
+
+	if fireMode == "Semi" then
+		-- Semi-auto: fire once per click
+		self:FireWeapon()
+	elseif fireMode == "Auto" then
+		-- Auto: check cooldown and fire when ready
+		local RunService = game:GetService("RunService")
+		local BaseGun = require(Locations.Modules.Weapons.Actions.Gun.BaseGun)
+
+		self.FireConnection = RunService.Heartbeat:Connect(function()
+			if not self.IsFiring then
+				-- User released button, stop
+				if self.FireConnection then
+					self.FireConnection:Disconnect()
+					self.FireConnection = nil
+				end
+				return
+			end
+
+			if not self.CurrentWeapon then
+				-- Weapon removed, stop
+				self.IsFiring = false
+				if self.FireConnection then
+					self.FireConnection:Disconnect()
+					self.FireConnection = nil
+				end
+				return
+			end
+
+			-- Check if reloading - stop auto-fire (user must release and press again)
+			if self.CurrentWeapon.State.IsReloading then
+				self.IsFiring = false
+				if self.FireConnection then
+					self.FireConnection:Disconnect()
+					self.FireConnection = nil
+				end
+				return
+			end
+
+			-- Check cooldown before attempting to fire
+			local state = self.CurrentWeapon.State
+			local cooldown = BaseGun.GetFireCooldown(self.CurrentWeapon)
+			local currentTime = tick()
+
+			if currentTime - state.LastFireTime >= cooldown then
+				-- Cooldown ready, attempt to fire
+				self:FireWeapon()
+			end
+			-- If cooldown not ready, just wait for next frame (no spam)
+		end)
+	end
+end
+
+--[[
+	Stop firing the weapon (called when mouse button is released)
+]]
+function WeaponController:StopFiring()
+	self.IsFiring = false
+
+	-- Disconnect auto-fire if active
+	if self.FireConnection then
+		self.FireConnection:Disconnect()
+		self.FireConnection = nil
+	end
 end
 
 --[[

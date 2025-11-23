@@ -236,11 +236,10 @@ function Attack.Execute(weaponInstance)
 
 	print("[Revolver] Ammo remaining:", state.CurrentAmmo, "/", config.Ammo.MagSize)
 
-	-- For semi-auto, release attacking state after a brief delay
-	if config.FireRate.FireMode == "Semi" then
-		task.wait(0.1)
-		state.IsAttacking = false
-	end
+	-- Release attacking state after a brief delay (for both Semi and Auto)
+	-- This allows the fire rate cooldown to work properly
+	task.wait(0.1)
+	state.IsAttacking = false
 
 	-- Auto reload if enabled and magazine is empty
 	if state.CurrentAmmo <= 0 and config.Ammo.AutoReload and state.ReserveAmmo > 0 then

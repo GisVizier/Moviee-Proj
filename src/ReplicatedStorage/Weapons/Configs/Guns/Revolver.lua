@@ -59,7 +59,7 @@ RevolverConfig.FireRate = {
 	ShotsPerSecond = 3.67,
 
 	-- Fire mode: "Semi" (single shot), "Auto" (hold to shoot), "Burst" (3-round burst)
-	FireMode = "Semi",
+	FireMode = "Auto",
 
 	-- Burst settings (only used if FireMode = "Burst")
 	BurstCount = 3, -- Shots per burst
