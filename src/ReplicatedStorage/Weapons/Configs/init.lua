@@ -6,6 +6,7 @@ local WeaponConfigsFolder = script
 -- Import weapon configurations by category
 WeaponConfig.Guns = {
 	Revolver = require(WeaponConfigsFolder.Guns.Revolver),
+	Shotgun = require(WeaponConfigsFolder.Guns.Shotgun),
 }
 
 WeaponConfig.Melee = {

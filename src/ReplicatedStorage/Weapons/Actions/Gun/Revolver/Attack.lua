@@ -79,98 +79,121 @@ function Attack.Execute(weaponInstance)
 	local maxRange = config.Damage.MaxRange or 500
 	local direction = camera.CFrame.LookVector * maxRange
 
+	-- Check if this weapon is in shotgun mode
+	local isShotgun = config.Shotgun ~= nil
+	local pelletCount = isShotgun and config.Shotgun.PelletCount or 1
+	local pelletSpread = isShotgun and config.Shotgun.PelletSpread or 0
+
 	-- DEBUG: Print raycast details
 	print("[Revolver] Raycast Origin:", origin)
 	print("[Revolver] Raycast Direction:", direction)
 	print("[Revolver] Raycast Max Range:", maxRange)
-
-	-- DEBUG: Create visual raycast beam
-	local beamAttachment0 = Instance.new("Attachment")
-	local beamAttachment1 = Instance.new("Attachment")
-	local beam = Instance.new("Beam")
-
-	beamAttachment0.Parent = workspace.Terrain
-	beamAttachment1.Parent = workspace.Terrain
-	beamAttachment0.WorldPosition = origin
-
-	-- Perform raycast using HitscanSystem
-	local raycastResult = HitscanSystem:PerformRaycast(origin, direction, character, tostring(player.UserId))
-
-	-- DEBUG: Visualize raycast path
-	local isHeadshotHit = false
-	if raycastResult then
-		beamAttachment1.WorldPosition = raycastResult.Position
-
-		-- Check if we hit a player's hitbox or just a wall/object
-		local isHitboxHit = HitscanSystem:IsHitboxPart(raycastResult.Instance)
-
-		if isHitboxHit then
-			-- Check if headshot
-			isHeadshotHit = HitscanSystem:IsHeadshot(raycastResult.Instance)
-
-			if isHeadshotHit then
-				beam.Color = ColorSequence.new(Color3.new(1, 0, 0)) -- Red = headshot
-				print("[Revolver] DEBUG - HEADSHOT!")
-			else
-				beam.Color = ColorSequence.new(Color3.new(0, 1, 0)) -- Green = body shot
-				print("[Revolver] DEBUG - HIT PLAYER BODY!")
-			end
-		else
-			beam.Color = ColorSequence.new(Color3.new(0, 0, 0)) -- Black = wall/object hit
-			print("[Revolver] DEBUG - Hit wall/object (not a player)")
-		end
-
-		print("[Revolver] DEBUG - Hit Instance:", raycastResult.Instance:GetFullName())
-		print("[Revolver] DEBUG - Hit Instance Parent:", raycastResult.Instance.Parent and raycastResult.Instance.Parent.Name or "nil")
-		print("[Revolver] DEBUG - Hit Position:", raycastResult.Position)
-		print("[Revolver] DEBUG - Distance:", raycastResult.Distance)
-	else
-		beamAttachment1.WorldPosition = origin + direction
-		beam.Color = ColorSequence.new(Color3.new(0, 0, 0)) -- Black = complete miss
-		print("[Revolver] DEBUG - No hit detected at all (missed everything)")
+	if isShotgun then
+		print("[Revolver] SHOTGUN MODE - Pellets:", pelletCount, "Spread:", pelletSpread)
 	end
 
-	beam.Attachment0 = beamAttachment0
-	beam.Attachment1 = beamAttachment1
-	beam.Width0 = 0.1
-	beam.Width1 = 0.1
-	beam.FaceCamera = true
-	beam.Transparency = NumberSequence.new(0) -- Start fully opaque
-	beam.Parent = workspace.Terrain
+	-- Perform raycast(s) based on mode
+	local raycastResults = {}
 
-	-- Fade out and cleanup after duration
-	local fadeOutDuration = 0.5 -- Time to fade out (seconds)
-	local totalDuration = 2 -- Total time before cleanup (seconds)
-
-	-- Manual fade using NumberSequence (since it can't be tweened directly)
-	task.delay(totalDuration - fadeOutDuration, function()
-		if beam and beam.Parent then
-			-- Smoothly fade out by interpolating transparency over time
-			local startTime = tick()
-			local fadeConnection
-			fadeConnection = RunService.RenderStepped:Connect(function()
-				local elapsed = tick() - startTime
-				local alpha = math.min(elapsed / fadeOutDuration, 1)
-
-				if beam and beam.Parent then
-					beam.Transparency = NumberSequence.new(alpha) -- 0 to 1
-				end
-
-				if alpha >= 1 then
-					if fadeConnection then
-						fadeConnection:Disconnect()
-					end
-				end
-			end)
+	if isShotgun then
+		-- Shotgun mode: multiple raycasts with spread
+		raycastResults = HitscanSystem:PerformSpreadRaycast(
+			origin,
+			direction,
+			pelletSpread,
+			pelletCount,
+			character,
+			tostring(player.UserId)
+		)
+	else
+		-- Normal mode: single raycast
+		local singleResult = HitscanSystem:PerformRaycast(origin, direction, character, tostring(player.UserId))
+		if singleResult then
+			raycastResults = {singleResult}
 		end
-	end)
+	end
 
-	-- Cleanup after total duration
-	task.delay(totalDuration, function()
-		beam:Destroy()
-		beamAttachment0:Destroy()
-		beamAttachment1:Destroy()
-	end)
+	-- DEBUG: Visualize all raycast paths
+	for pelletIndex, raycastResult in ipairs(raycastResults) do
+		local beamAttachment0 = Instance.new("Attachment")
+		local beamAttachment1 = Instance.new("Attachment")
+		local beam = Instance.new("Beam")
+
+		beamAttachment0.Parent = workspace.Terrain
+		beamAttachment1.Parent = workspace.Terrain
+		beamAttachment0.WorldPosition = origin
+
+		local isHeadshotHit = false
+		if raycastResult then
+			beamAttachment1.WorldPosition = raycastResult.Position
+
+			-- Check if we hit a player's hitbox or just a wall/object
+			local isHitboxHit = HitscanSystem:IsHitboxPart(raycastResult.Instance)
+
+			if isHitboxHit then
+				-- Check if headshot
+				isHeadshotHit = HitscanSystem:IsHeadshot(raycastResult.Instance)
+
+				if isHeadshotHit then
+					beam.Color = ColorSequence.new(Color3.new(1, 0, 0)) -- Red = headshot
+					print("[Revolver] DEBUG - Pellet", pelletIndex, "HEADSHOT!")
+				else
+					beam.Color = ColorSequence.new(Color3.new(0, 1, 0)) -- Green = body shot
+					print("[Revolver] DEBUG - Pellet", pelletIndex, "HIT PLAYER BODY!")
+				end
+			else
+				beam.Color = ColorSequence.new(Color3.new(0, 0, 0)) -- Black = wall/object hit
+				print("[Revolver] DEBUG - Pellet", pelletIndex, "Hit wall/object (not a player)")
+			end
+
+			print("[Revolver] DEBUG - Pellet", pelletIndex, "Hit Instance:", raycastResult.Instance:GetFullName())
+			print("[Revolver] DEBUG - Pellet", pelletIndex, "Hit Position:", raycastResult.Position)
+			print("[Revolver] DEBUG - Pellet", pelletIndex, "Distance:", raycastResult.Distance)
+		else
+			beamAttachment1.WorldPosition = origin + direction
+			beam.Color = ColorSequence.new(Color3.new(0, 0, 0)) -- Black = complete miss
+			print("[Revolver] DEBUG - Pellet", pelletIndex, "No hit detected")
+		end
+
+		beam.Attachment0 = beamAttachment0
+		beam.Attachment1 = beamAttachment1
+		beam.Width0 = 0.1
+		beam.Width1 = 0.1
+		beam.FaceCamera = true
+		beam.Transparency = NumberSequence.new(0) -- Start fully opaque
+		beam.Parent = workspace.Terrain
+
+		-- Fade out and cleanup after duration
+		local fadeOutDuration = 0.5
+		local totalDuration = 2
+
+		task.delay(totalDuration - fadeOutDuration, function()
+			if beam and beam.Parent then
+				local startTime = tick()
+				local fadeConnection
+				fadeConnection = RunService.RenderStepped:Connect(function()
+					local elapsed = tick() - startTime
+					local alpha = math.min(elapsed / fadeOutDuration, 1)
+
+					if beam and beam.Parent then
+						beam.Transparency = NumberSequence.new(alpha)
+					end
+
+					if alpha >= 1 then
+						if fadeConnection then
+							fadeConnection:Disconnect()
+						end
+					end
+				end)
+			end
+		end)
+
+		task.delay(totalDuration, function()
+			beam:Destroy()
+			beamAttachment0:Destroy()
+			beamAttachment1:Destroy()
+		end)
+	end
 
 	-- Prepare hit data to send to server
 	local hitData = {
@@ -179,51 +202,51 @@ function Attack.Execute(weaponInstance)
 		Origin = origin,
 		Direction = direction,
 		Timestamp = os.clock(),
+		IsShotgun = isShotgun,
+		PelletCount = pelletCount,
+		Hits = {},
 	}
 
-	-- If we hit something, add hit details
-	if raycastResult then
-		hitData.HitPosition = raycastResult.Position
-		hitData.HitPartName = raycastResult.Instance.Name
-		hitData.Distance = raycastResult.Distance
-
-		-- Check if we hit a player's hitbox (not just a wall/object)
-		local isHitboxHit = HitscanSystem:IsHitboxPart(raycastResult.Instance)
-
-		if isHitboxHit then
-			-- We hit a player's hitbox - add damage info
-			hitData.IsHeadshot = HitscanSystem:IsHeadshot(raycastResult.Instance)
-			hitData.TargetPlayer = HitscanSystem:GetPlayerFromHit(raycastResult.Instance)
-
-			print("[Revolver] HIT PLAYER!", {
-				Player = hitData.TargetPlayer and hitData.TargetPlayer.Name or "Unknown",
-				Part = raycastResult.Instance.Name,
+	-- Process all raycast results
+	for pelletIndex, raycastResult in ipairs(raycastResults) do
+		if raycastResult then
+			local hitInfo = {
+				HitPosition = raycastResult.Position,
+				HitPartName = raycastResult.Instance.Name,
 				Distance = raycastResult.Distance,
-				Headshot = hitData.IsHeadshot,
-			})
+			}
 
-			-- DEBUG: Extra headshot verification
-			if hitData.IsHeadshot then
-				print("[Revolver] 🎯 HEADSHOT CONFIRMED! 🎯")
+			-- Check if we hit a player's hitbox (not just a wall/object)
+			local isHitboxHit = HitscanSystem:IsHitboxPart(raycastResult.Instance)
+
+			if isHitboxHit then
+				-- We hit a player's hitbox - add damage info
+				hitInfo.IsHeadshot = HitscanSystem:IsHeadshot(raycastResult.Instance)
+				hitInfo.TargetPlayer = HitscanSystem:GetPlayerFromHit(raycastResult.Instance)
+
+				print("[Revolver] Pellet", pelletIndex, "HIT PLAYER!", {
+					Player = hitInfo.TargetPlayer and hitInfo.TargetPlayer.Name or "Unknown",
+					Part = raycastResult.Instance.Name,
+					Distance = raycastResult.Distance,
+					Headshot = hitInfo.IsHeadshot,
+				})
+
+				if hitInfo.IsHeadshot then
+					print("[Revolver] Pellet", pelletIndex, "HEADSHOT CONFIRMED!")
+				end
 			else
-				print("[Revolver] Body shot (Part: " .. raycastResult.Instance.Name .. ")")
+				print("[Revolver] Pellet", pelletIndex, "HIT WALL/OBJECT", {
+					Object = raycastResult.Instance:GetFullName(),
+					Distance = raycastResult.Distance,
+				})
 			end
-		else
-			-- We hit a wall/object - no damage
-			print("[Revolver] HIT WALL/OBJECT", {
-				Object = raycastResult.Instance:GetFullName(),
-				Distance = raycastResult.Distance,
-			})
+
+			table.insert(hitData.Hits, hitInfo)
 		end
+	end
 
-		-- TODO: Show immediate client-side visual feedback
-		-- TODO: Show hit marker (only if player hit)
-		-- TODO: Create bullet tracer to hit position
-		-- TODO: Create impact effect at hit position
-	else
-		print("[Revolver] COMPLETE MISS - no hit detected")
-
-		-- TODO: Create bullet tracer to max range
+	if #hitData.Hits == 0 then
+		print("[Revolver] All pellets missed")
 	end
 
 	-- Send hit data to server for validation and damage application

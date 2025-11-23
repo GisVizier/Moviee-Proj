@@ -85,4 +85,20 @@ RevolverConfig.Accuracy = {
 	RecoilRecovery = 15,
 }
 
+-- =============================================================================
+-- SHOTGUN MODE (Optional)
+-- =============================================================================
+-- Uncomment and configure for shotgun-style weapons
+-- RevolverConfig.Shotgun = {
+-- 	-- Number of pellets to fire per shot
+-- 	PelletCount = 8,
+--
+-- 	-- Spread angle for pellets (degrees) - pellets randomly spread within this cone
+-- 	PelletSpread = 5,
+--
+-- 	-- NOTE: Damage is automatically divided among pellets
+-- 	-- If BodyDamage = 80 and PelletCount = 8, each pellet does 10 damage (80 / 8)
+-- 	-- If HeadshotDamage = 160 and PelletCount = 8, each pellet headshot does 20 damage (160 / 8)
+-- }
+
 return RevolverConfig
