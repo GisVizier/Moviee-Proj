@@ -37,8 +37,7 @@ GameplayConfig.Character = {
 		RequireAirborne = true, -- Require player to be airborne (not grounded)
 		RequireSprinting = true, -- Require player to be sprinting to wall jump
 		ExcludeDuringSlide = true, -- Prevent wall jumping during slide state
-		MaxCharges = 3, -- Number of wall jumps allowed before cooldown
-		Cooldown = 5, -- Cooldown after using all charges (seconds)
+		MaxCharges = 3, -- Number of wall jumps allowed before landing resets charges
 	},
 
 	-- Movement physics

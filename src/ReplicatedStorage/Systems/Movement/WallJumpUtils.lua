@@ -29,8 +29,6 @@ local MovementStateManager = require(Locations.Modules.Systems.Movement.Movement
 
 -- Charge system tracking
 WallJumpUtils.RemainingCharges = 3 -- Start with full charges
-WallJumpUtils.LastChargeUseTime = 0 -- When the last charge was used
-WallJumpUtils.CooldownActive = false -- Whether cooldown is currently active
 WallJumpUtils.HasResetThisLanding = true -- Track if charges were already reset this landing
 
 --[[
@@ -67,36 +65,14 @@ function WallJumpUtils:AttemptWallJump(character, primaryPart, raycastParams, ca
 
 	print("[WALL_JUMP] AttemptWallJump called - starting validation")
 
-	-- Check charge system
-	local currentTime = tick()
-	local config = Config.Gameplay.Character.WallJump
-
-	-- If on cooldown, check if it's expired and we can refill charges
-	if self.CooldownActive then
-		local timeSinceCooldownStart = currentTime - self.LastChargeUseTime
-		if timeSinceCooldownStart >= config.Cooldown then
-			-- Cooldown expired, refill all charges
-			self.RemainingCharges = config.MaxCharges
-			self.CooldownActive = false
-			print("[WALL_JUMP] Cooldown expired - charges refilled to", self.RemainingCharges)
-		else
-			-- Still on cooldown
-			print("[WALL_JUMP] On cooldown:", timeSinceCooldownStart, "/", config.Cooldown, "- No charges available")
-			if TestMode.Logging.LogSlidingSystem then
-				LogService:Debug("WALL_JUMP", "Wall jump on cooldown", {
-					TimeSinceCooldown = timeSinceCooldownStart,
-					CooldownRequired = config.Cooldown,
-					RemainingCharges = self.RemainingCharges,
-				})
-			end
-			return false, nil
-		end
-	end
-
 	-- Check if we have charges available
 	if self.RemainingCharges <= 0 then
-		print("[WALL_JUMP] No charges remaining - activating cooldown")
-		self.CooldownActive = true
+		print("[WALL_JUMP] No charges remaining - must land to reset")
+		if TestMode.Logging.LogSlidingSystem then
+			LogService:Debug("WALL_JUMP", "No wall jump charges remaining", {
+				RemainingCharges = self.RemainingCharges,
+			})
+		end
 		return false, nil
 	end
 
@@ -207,16 +183,9 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles, char
 
 	-- Consume a charge
 	self.RemainingCharges = self.RemainingCharges - 1
-	self.LastChargeUseTime = tick()
 	self.HasResetThisLanding = false -- Mark that we've used a charge, allow reset on next landing
 
-	-- If this was the last charge, activate cooldown
-	if self.RemainingCharges <= 0 then
-		self.CooldownActive = true
-		print("[WALL_JUMP] ✓ WALL JUMP EXECUTED! Used last charge - cooldown active. NewVelocity:", newVelocity, "Wall:", wallData.Part.Name)
-	else
-		print("[WALL_JUMP] ✓ WALL JUMP EXECUTED! Charges remaining:", self.RemainingCharges, "NewVelocity:", newVelocity, "Wall:", wallData.Part.Name)
-	end
+	print("[WALL_JUMP] ✓ WALL JUMP EXECUTED! Charges remaining:", self.RemainingCharges, "NewVelocity:", newVelocity, "Wall:", wallData.Part.Name)
 
 	-- Trigger wall boost animation (directional based on player input)
 	local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
@@ -249,7 +218,6 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles, char
 			PreviousVelocity = currentVelocity,
 			NewVelocity = newVelocity,
 			RemainingCharges = self.RemainingCharges,
-			CooldownActive = self.CooldownActive,
 		})
 	end
 end
@@ -364,7 +332,6 @@ function WallJumpUtils:ResetCharges()
 
 	local config = Config.Gameplay.Character.WallJump
 	self.RemainingCharges = config.MaxCharges
-	self.CooldownActive = false
 	self.HasResetThisLanding = true
 	print("[WALL_JUMP] Charges reset - player landed. Full charges:", self.RemainingCharges)
 end
