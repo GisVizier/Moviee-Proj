@@ -22,6 +22,7 @@ WeaponController.CurrentWeapon = nil
 WeaponController.IsInputConnected = false
 WeaponController.IsFiring = false
 WeaponController.FireConnection = nil
+WeaponController.BurstShotsFired = 0
 
 --[[
 	Initialize the weapon controller
@@ -193,6 +194,58 @@ function WeaponController:StartFiring()
 			end
 			-- If cooldown not ready, just wait for next frame (no spam)
 		end)
+	elseif fireMode == "Burst" then
+		-- Burst: fire a set number of rounds per click
+		local RunService = game:GetService("RunService")
+		local BaseGun = require(Locations.Modules.Weapons.Actions.Gun.BaseGun)
+		local burstConfig = self.CurrentWeapon.Config.FireRate
+
+		self.BurstShotsFired = 0
+
+		self.FireConnection = RunService.Heartbeat:Connect(function()
+			if not self.CurrentWeapon then
+				-- Weapon removed, stop
+				self.IsFiring = false
+				if self.FireConnection then
+					self.FireConnection:Disconnect()
+					self.FireConnection = nil
+				end
+				return
+			end
+
+			-- Check if reloading - stop burst (user must release and press again)
+			if self.CurrentWeapon.State.IsReloading then
+				self.IsFiring = false
+				self.BurstShotsFired = 0
+				if self.FireConnection then
+					self.FireConnection:Disconnect()
+					self.FireConnection = nil
+				end
+				return
+			end
+
+			-- Check if burst is complete
+			if self.BurstShotsFired >= burstConfig.BurstCount then
+				self.IsFiring = false
+				self.BurstShotsFired = 0
+				if self.FireConnection then
+					self.FireConnection:Disconnect()
+					self.FireConnection = nil
+				end
+				return
+			end
+
+			-- Check cooldown before attempting to fire (use BurstDelay instead of normal cooldown)
+			local state = self.CurrentWeapon.State
+			local cooldown = burstConfig.BurstDelay or 0.1
+			local currentTime = tick()
+
+			if currentTime - state.LastFireTime >= cooldown then
+				-- Cooldown ready, fire next burst shot
+				self:FireWeapon()
+				self.BurstShotsFired = self.BurstShotsFired + 1
+			end
+		end)
 	end
 end
 
@@ -201,8 +254,9 @@ end
 ]]
 function WeaponController:StopFiring()
 	self.IsFiring = false
+	self.BurstShotsFired = 0
 
-	-- Disconnect auto-fire if active
+	-- Disconnect auto-fire/burst if active
 	if self.FireConnection then
 		self.FireConnection:Disconnect()
 		self.FireConnection = nil
