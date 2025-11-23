@@ -239,6 +239,7 @@ Locations.Modules = {
 				BaseGun = gunActionsFolder.BaseGun,
 				Revolver = gunActionsFolder.Revolver,
 				Shotgun = gunActionsFolder.Shotgun,
+				AssaultRifle = gunActionsFolder.AssaultRifle,
 			} or {},
 			Melee = meleeActionsFolder and {
 				BaseMelee = meleeActionsFolder.BaseMelee,
