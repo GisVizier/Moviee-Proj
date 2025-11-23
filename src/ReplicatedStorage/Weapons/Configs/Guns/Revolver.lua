@@ -55,8 +55,8 @@ RevolverConfig.Ammo = {
 -- =============================================================================
 
 RevolverConfig.FireRate = {
-	-- Rounds per minute
-	RPM = 120,
+	-- Shots per second (how many times the gun can fire per second)
+	ShotsPerSecond = 2,
 
 	-- Fire mode: "Semi" (single shot), "Auto" (hold to shoot), "Burst" (3-round burst)
 	FireMode = "Semi",

@@ -107,8 +107,8 @@ end
 	@return number - Cooldown in seconds
 ]]
 function BaseGun.GetFireCooldown(weaponInstance)
-	local rpm = weaponInstance.Config.FireRate.RPM
-	return 60 / rpm -- Convert rounds per minute to seconds per round
+	local shotsPerSecond = weaponInstance.Config.FireRate.ShotsPerSecond
+	return 1 / shotsPerSecond -- Convert shots per second to seconds per shot
 end
 
 --[[
