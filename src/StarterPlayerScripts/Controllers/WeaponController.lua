@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
 local WeaponManager = require(Locations.Modules.Weapons.Managers.WeaponManager)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
+local Config = require(Locations.Modules.Config)
 
 -- Constants
 local localPlayer = Players.LocalPlayer
@@ -55,7 +56,7 @@ function WeaponController:OnCharacterSpawned(character)
 	})
 
 	-- Wait for character to fully load
-	task.wait(2)
+	task.wait(Config.Weapon.Equip.SpawnDelay)
 
 	-- Check if character still exists
 	if not character or not character.Parent then
@@ -63,21 +64,29 @@ function WeaponController:OnCharacterSpawned(character)
 		return
 	end
 
-	-- Equip default weapon (Revolver)
+	-- Equip default weapon from config
 	self:EquipDefaultWeapon()
 end
 
 --[[
-	Equip the default weapon (Revolver)
+	Equip the default weapon from config
 ]]
 function WeaponController:EquipDefaultWeapon()
-	LogService:Info("WEAPON", "Equipping default weapon (Revolver)")
+	local defaultWeapon = Config.Weapon.DefaultWeapon
 
-	-- Initialize weapon instance
-	local weaponInstance = WeaponManager:InitializeWeapon(localPlayer, "Gun", "Revolver")
+	LogService:Info("WEAPON", "Equipping default weapon", {
+		Type = defaultWeapon.Type,
+		Name = defaultWeapon.Name,
+	})
+
+	-- Initialize weapon instance from config
+	local weaponInstance = WeaponManager:InitializeWeapon(localPlayer, defaultWeapon.Type, defaultWeapon.Name)
 
 	if not weaponInstance then
-		LogService:Error("WEAPON", "Failed to initialize Revolver weapon")
+		LogService:Error("WEAPON", "Failed to initialize weapon", {
+			Type = defaultWeapon.Type,
+			Name = defaultWeapon.Name,
+		})
 		return
 	end
 
@@ -93,7 +102,9 @@ function WeaponController:EquipDefaultWeapon()
 	-- Store current weapon reference
 	self.CurrentWeapon = weaponInstance
 
-	LogService:Info("WEAPON", "Revolver equipped successfully")
+	LogService:Info("WEAPON", "Default weapon equipped successfully", {
+		Name = defaultWeapon.Name,
+	})
 end
 
 --[[

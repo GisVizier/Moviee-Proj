@@ -15,16 +15,13 @@ local isServer = RunService:IsServer()
 -- Modules
 local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
+local Config = require(Locations.Modules.Config)
 
 -- Only require RemoteEvents on server to avoid circular dependency during client init
 local RemoteEvents = nil
 if isServer then
 	RemoteEvents = require(Locations.Modules.RemoteEvents)
 end
-
--- Configuration
-local MAX_HEALTH = 150
-local RESPAWN_DELAY = 0 -- Instant respawn
 
 -- State tracking (server-side only)
 HealthSystem.PlayerHealth = {} -- {[player] = currentHealth}
@@ -56,7 +53,7 @@ end
 	Called when a character is spawned
 
 	@param player - The player to setup health for
-	@param maxHealth - Maximum health (optional, defaults to 150)
+	@param maxHealth - Maximum health (optional, defaults to config value)
 ]]
 function HealthSystem:SetupPlayer(player: Player, maxHealth: number?)
 	if not isServer then
@@ -64,10 +61,10 @@ function HealthSystem:SetupPlayer(player: Player, maxHealth: number?)
 		return
 	end
 
-	maxHealth = maxHealth or MAX_HEALTH
+	maxHealth = maxHealth or Config.Health.Player.MaxHealth
 
 	self.PlayerMaxHealth[player] = maxHealth
-	self.PlayerHealth[player] = maxHealth
+	self.PlayerHealth[player] = Config.Health.Player.StartHealth
 	self.IsPlayerDead[player] = false
 
 	LogService:Debug("HEALTH", "Player health initialized", {
@@ -230,7 +227,7 @@ function HealthSystem:KillPlayer(player: Player, killer: Player?)
 	})
 
 	-- Auto-respawn after delay
-	task.delay(RESPAWN_DELAY, function()
+	task.delay(Config.Health.Player.RespawnDelay, function()
 		if player and player.Parent then -- Check player is still in game
 			self:RespawnPlayer(player)
 		end

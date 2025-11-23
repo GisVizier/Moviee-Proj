@@ -11,6 +11,8 @@ Config.Audio = require(ConfigsFolder:WaitForChild("AudioConfig"))
 Config.Animation = require(ConfigsFolder:WaitForChild("AnimationConfig"))
 Config.Interactable = require(ConfigsFolder:WaitForChild("InteractableConfig"))
 Config.Round = require(ConfigsFolder:WaitForChild("RoundConfig"))
+Config.Weapon = require(ConfigsFolder:WaitForChild("WeaponConfig"))
+Config.Health = require(ConfigsFolder:WaitForChild("HealthConfig"))
 
 -- Validate configuration at startup (only in test mode)
 local function validateConfiguration()
