@@ -5,9 +5,9 @@ local GameplayConfig = {}
 -- =============================================================================
 
 GameplayConfig.Cooldowns = {
-	Crouch = 0.5,
+	Crouch = 0.15,
 	Jump = 0.25,
-	Slide = 0.67,
+	Slide = 0.85,
 }
 
 -- =============================================================================
@@ -16,9 +16,9 @@ GameplayConfig.Cooldowns = {
 
 GameplayConfig.Character = {
 	-- Basic movement speeds
-	SprintSpeed = 25, -- Sprint speed (current walk speed)
+	SprintSpeed = 28, -- Sprint speed (current walk speed)
 	WalkSpeed = 15, -- Walk speed (75% of sprint, between crouch and sprint)
-	JumpPower = 40,
+	JumpPower = 36.7,
 
 	-- Sprint settings
 	AutoSprint = false, -- Auto-sprint when moving (PC/Controller). Mobile always auto-sprints.
@@ -29,11 +29,12 @@ GameplayConfig.Character = {
 	-- Wall jump settings
 	WallJump = {
 		Enabled = true, -- Enable/disable wall jumping
-		VerticalBoost = 30.5, -- Vertical velocity applied on wall jump (studs/s)
-		HorizontalBoost = 20, -- Horizontal velocity in camera direction (studs/s)
-		WallPushForce = 45, -- How much to push away from the wall (studs/s)
+		VerticalBoost = 32.95, -- Vertical velocity applied on wall jump (studs/s)
+		HorizontalBoost = 15, -- Horizontal velocity in camera direction (studs/s)		
+		WallPushForce = 40, -- How much to push away from the wall (studs/s)
+		
 		WallDetectionDistance = 5, -- How far to raycast for walls (studs) - increased for better detection
-		MinWallAngle = 50, -- Minimum degrees from vertical to be considered a wall - lowered to allow more surfaces
+		MinWallAngle = 60, -- Minimum degrees from vertical to be considered a wall - lowered to allow more surfaces
 		RequireAirborne = true, -- Require player to be airborne (not grounded)
 		RequireSprinting = true, -- Require player to be sprinting to wall jump
 		ExcludeDuringSlide = true, -- Prevent wall jumping during slide state
@@ -41,11 +42,11 @@ GameplayConfig.Character = {
 	},
 
 	-- Movement physics
-	MovementForce = 206.7, -- How fast character accelerates - higher = more responsive
+	MovementForce = 455.7, -- How fast character accelerates - higher = more responsive
 	FrictionMultiplier = 0.67, -- How fast momentum decays when no input (lower = more momentum retention)
-	AirControlMultiplier = 0.35,
-	AirResistance = 0.175, -- Proportional air resistance for sliding when airborne (percentage velocity loss per second)
-	AirborneSlideDownforce = 270, -- Constant downward force applied when airborne during slide (studs/s²)
+	AirControlMultiplier = 0.082,
+	AirResistance = 0.25, -- Proportional air resistance for sliding when airborne (percentage velocity loss per second)
+	AirborneSlideDownforce = 225, -- Constant downward force applied when airborne during slide (studs/s²)
 
 	-- Ground detection raycast settings - tweak if characters float or sink
 	GroundRayOffset = 0.25,
@@ -62,7 +63,7 @@ GameplayConfig.Character = {
 	},
 
 	-- Crouch settings
-	CrouchHeightReduction = 1.5,
+	CrouchHeightReduction = 2,
 	CrouchSpeed = 6.7, -- Crouch speed (50% of WalkSpeed)
 
 	-- Directional walk/sprint/crouch animation zones (in degrees from camera direction)
@@ -119,8 +120,8 @@ GameplayConfig.Character = {
 
 GameplayConfig.Sliding = {
 	-- Slide physics
-	InitialVelocity = 50, -- Starting speed (increased from 40 for more impactful slide start)
-	MinVelocity = 16.7, -- Stop when this slow
+	InitialVelocity = 45, -- Starting speed (increased from 40 for more impactful slide start)
+	MinVelocity = 20, -- Stop when this slow
 	MaxVelocity = 75, -- Max speed (reduced from 125)
 	FrictionRate = 0.815, -- Friction (multiplier reduction per second, increased from 0.6 for faster slowdown)
 
@@ -128,14 +129,14 @@ GameplayConfig.Sliding = {
 	SpeedChangeRates = {
 		Forward = 0.45, -- Flat ground deceleration (increased from 0.3 for faster slowdown on flat)
 		Upward = 0.5, -- Going uphill (scaled by slope steepness)
-		Downward = 0.7, -- Going downhill acceleration (increased from 1.8 for faster downhill gain)
+		Downward = 2.5, -- Going downhill acceleration (increased from 1.8 for faster downhill gain)
 		CrossSlope = 0.45, -- Going across slope
 	},
 
 	SlopeThreshold = 0.02, -- Minimum angle to detect as slope
 	SlopeSteepnessScaling = {
-		Uphill = 15, -- Uphill steepness scaling (lower = more aggressive)
-		Downhill = 10, -- Downhill steepness scaling (reduced from 20 for more aggressive downhill acceleration)
+		Uphill = 25, -- Uphill steepness scaling (lower = more aggressive)
+		Downhill = 7.5, -- Downhill steepness scaling (reduced from 20 for more aggressive downhill acceleration)
 	},
 
 	-- Ground & wall detection
@@ -172,7 +173,7 @@ GameplayConfig.Sliding = {
 	},
 
 	-- Momentum preservation when starting a slide
-	StartMomentumPreservation = 0.25, -- How much existing horizontal momentum to preserve when entering slide (reduced from 0.2 for slower starts)
+	StartMomentumPreservation = 0.45, -- How much existing horizontal momentum to preserve when entering slide (reduced from 0.2 for slower starts)
 
 	-- Slide buffering (allows buffering slide input during jump)
 	SlideBuffer = {
@@ -182,20 +183,22 @@ GameplayConfig.Sliding = {
 	-- Jump cancel system
 	JumpCancel = {
 		Enabled = true,
-		JumpHeight = 40.5, -- Jump power when canceling slide (matches normal jump)
-		MinHorizontalPower = 6.7, -- Minimum horizontal power (when sliding slowly)
-		MaxHorizontalPower = 50.7, -- Maximum horizontal power (reduced from 120 for less aggressive jumps)
-		VelocityScaling = 0.4, -- Multiplier for current slide velocity (reduced from 0.75)
-		MomentumPreservation = 0.55, -- How much existing horizontal momentum to preserve (reduced from 0.4)
-		CoyoteTime = 0.1067, -- Grace period after slide stops to still allow jump cancel
+		JumpHeight = 35.95, -- Jump power when canceling slide (matches normal jump)
+		MinHorizontalPower = 15.7, -- Minimum horizontal power (when sliding slowly)
+		MaxHorizontalPower = 80.7, -- Maximum horizontal power (reduced from 120 for less aggressive jumps)
+		
+		VelocityScaling = 0.005, -- Multiplier for current slide velocity (reduced from 0.75)
+		MomentumPreservation = 0.75, -- How much existing horizontal momentum to preserve (reduced from 0.4)
+		CoyoteTime = 0.135, -- Grace period after slide stops to still allow jump cancel
 
 		-- Uphill boost settings (activates when jump canceling while sliding uphill)
 		UphillBoost = {
 			Enabled = true,
-			SlopeThreshold = 0.35, -- Match sliding system's slope detection (same as line 133)
-			MinVerticalBoost = 30, -- Vertical boost on gentle uphill slopes (~5-15 degrees)
-			MaxVerticalBoost = 65, -- Vertical boost on steep ramps (~30-45 degrees)
-			MaxSlopeAngle = 45, -- Maximum slope angle for boost calculation (matches MaxWalkableSlopeAngle)
+			SlopeThreshold = 0.45, -- Match sliding system's slope detection (same as line 133)
+			MinVerticalBoost = 36.7, -- Vertical boost on gentle uphill slopes (~5-15 degrees)
+			MaxVerticalBoost = 60, -- Vertical boost on steep ramps (~30-45 degrees)
+			MaxSlopeAngle = 60, -- Maximum slope angle for boost calculation (matches MaxWalkableSlopeAngle)
+			
 			ScalingExponent = 2, -- Curve shape: 1 = linear, 2 = quadratic (less boost on gentle slopes), 3 = cubic (even less)
 			HorizontalVelocityScale = 0.4, -- Percentage of current slide velocity to preserve (80%)
 			MinHorizontalVelocity = 5, -- Minimum horizontal boost velocity (studs/s)
