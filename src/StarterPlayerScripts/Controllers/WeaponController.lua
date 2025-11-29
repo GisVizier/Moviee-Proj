@@ -51,12 +51,9 @@ end
 	Handle character spawn - equip default weapon
 ]]
 function WeaponController:OnCharacterSpawned(character)
-	LogService:Info("WEAPON", "Character spawned, waiting to equip weapon", {
+	LogService:Info("WEAPON", "Character spawned, equipping weapon", {
 		Character = character.Name,
 	})
-
-	-- Wait for character to fully load
-	task.wait(Config.Weapon.Equip.SpawnDelay)
 
 	-- Check if character still exists
 	if not character or not character.Parent then

@@ -35,7 +35,6 @@ WeaponConfig.WeaponPickup = {
 -- =============================================================================
 
 WeaponConfig.Equip = {
-	SpawnDelay = 2, -- Delay before equipping weapon after character spawn (seconds)
 	EquipAnimationTime = 0.5, -- Time for equip animation (seconds)
 	UnequipAnimationTime = 0.3, -- Time for unequip animation (seconds)
 }
