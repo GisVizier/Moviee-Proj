@@ -1,25 +1,35 @@
 local HealthConfig = {}
 
 -- =============================================================================
--- PLAYER HEALTH
+-- PLAYER HEALTH (Using Humanoid.Health)
+-- =============================================================================
+-- This config now uses Roblox's built-in Humanoid health system instead of
+-- a custom health system. Health is managed via Humanoid.MaxHealth and
+-- Humanoid.Health, with damage applied via Humanoid:TakeDamage().
+-- Regeneration is disabled by removing the default Health script from Humanoid.
 -- =============================================================================
 
 HealthConfig.Player = {
-	MaxHealth = 150, -- Maximum player health
-	StartHealth = 150, -- Health when spawning (usually same as MaxHealth)
+	MaxHealth = 150, -- Maximum player health (sets Humanoid.MaxHealth)
+	StartHealth = 150, -- Health when spawning (sets Humanoid.Health)
 	RespawnDelay = 0, -- Delay before respawn after death (seconds) - 0 = instant
 }
 
 -- =============================================================================
--- HEALTH REGENERATION
+-- HEALTH REGENERATION (Disabled)
+-- =============================================================================
+-- Health regeneration is DISABLED for this game. The default Humanoid Health
+-- script is removed in CharacterService:SetupHumanoid() to prevent automatic
+-- regeneration. If you want to enable regeneration in the future, you'll need
+-- to create a custom regeneration script.
 -- =============================================================================
 
 HealthConfig.Regeneration = {
-	Enabled = false, -- Enable passive health regeneration
-	Rate = 5, -- Health regenerated per interval
-	Interval = 1, -- How often to regenerate (seconds)
-	Delay = 5, -- Delay before regeneration starts after taking damage (seconds)
-	MaxHealthPercent = 100, -- Max health % that can be regenerated to (100 = full health)
+	Enabled = false, -- Health regeneration is disabled (Humanoid Health script is removed)
+	Rate = 5, -- Health regenerated per interval (not used)
+	Interval = 1, -- How often to regenerate (seconds) (not used)
+	Delay = 5, -- Delay before regeneration starts after taking damage (seconds) (not used)
+	MaxHealthPercent = 100, -- Max health % that can be regenerated to (100 = full health) (not used)
 }
 
 -- =============================================================================

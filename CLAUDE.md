@@ -141,6 +141,16 @@ player.Character = characterModel  -- Required for Roblox character recognition
 ```
 Without this, the character won't be properly recognized by Roblox systems.
 
+### Health System (Humanoid-Based)
+The game uses Roblox's built-in **Humanoid health system** for damage and death:
+- **Health Management**: Set via `Humanoid.MaxHealth` and `Humanoid.Health` in `CharacterService:SetupHumanoid()`
+- **Damage Application**: Uses `Humanoid:TakeDamage(damage)` in `WeaponHitService:ApplyDamage()`
+- **Death Detection**: `Humanoid.Died` event connected in `CharacterService:SetupHumanoid()`
+- **Regeneration**: DISABLED - Default Humanoid Health script is removed to prevent auto-regen
+- **Killer Tracking**: Uses Humanoid attributes (`LastDamageDealer`, `WasHeadshot`) to track who dealt final blow
+- **Fall Death**: Client sets `Humanoid.Health = 0` when Y position < `DeathYThreshold`
+- **Configuration**: All health values in `HealthConfig.lua` (MaxHealth, RespawnDelay, etc.)
+
 ### Physics System
 - **Modern Constraints**: Uses `VectorForce` and `AlignOrientation` for player characters
 - **Legacy Support**: NPCs still use `BodyVelocity` system (see NPCService)

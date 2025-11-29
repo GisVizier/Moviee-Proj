@@ -193,7 +193,6 @@ Locations.Modules = {
 			CharacterLocations = characterSystemsFolder.CharacterLocations,
 			CrouchUtils = characterSystemsFolder.CrouchUtils,
 			RigRotationUtils = characterSystemsFolder.RigRotationUtils,
-			HealthSystem = characterSystemsFolder.HealthSystem,
 		} or {},
 		Core = coreSystemsFolder and {
 			LogService = coreSystemsFolder.LogService,

@@ -9,7 +9,6 @@ local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
 local RemoteEvents = require(Locations.Modules.RemoteEvents)
 local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
 local CrouchUtils = require(Locations.Modules.Systems.Character.CrouchUtils)
-local HealthSystem = require(Locations.Modules.Systems.Character.HealthSystem)
 local Config = require(Locations.Modules.Config)
 local Log = require(Locations.Modules.Systems.Core.LogService)
 local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
@@ -26,9 +25,6 @@ CharacterService.IsClientSetupComplete = {} -- Track if client has completed cha
 
 function CharacterService:Init()
 	Log:RegisterCategory("CHARACTER", "Player character spawning and management")
-
-	-- Initialize HealthSystem
-	HealthSystem:Init()
 
 	-- Cache character template for performance
 	characterTemplate = ServerStorage.Models:WaitForChild("Character")
@@ -66,6 +62,34 @@ function CharacterService:Init()
 	RemoteEvents:ConnectServer("CharacterSetupComplete", function(player)
 		self.IsClientSetupComplete[player.UserId] = true
 		Log:Debug("CHARACTER", "Client setup complete", { Player = player.Name })
+
+		-- Sync initial health to the client now that their character is fully built
+		-- This ensures the client's Humanoid exists after they rebuild the character
+		local character = self:GetCharacter(player)
+		if character then
+			local humanoid = CharacterLocations:GetHumanoidInstance(character)
+			if humanoid then
+				-- Send to this specific client (they just finished setup)
+				RemoteEvents:FireClient("PlayerHealthChanged", player, {
+					Player = player,
+					Health = humanoid.Health,
+					MaxHealth = humanoid.MaxHealth,
+					Damage = 0,
+					Attacker = nil,
+					Headshot = false,
+				})
+				Log:Debug("CHARACTER", "Initial health synced after client setup", {
+					Player = player.Name,
+					Health = humanoid.Health,
+					MaxHealth = humanoid.MaxHealth,
+				})
+			end
+		end
+	end)
+
+	-- Handle player death notification from client
+	RemoteEvents:ConnectServer("PlayerDied", function(player, deathData)
+		self:OnPlayerDeath(player, deathData)
 	end)
 
 	-- TEMPORARY: Handle crouch state replication for visual sync (remove when real player rigs added)
@@ -185,17 +209,17 @@ function CharacterService:SpawnCharacter(player)
 		serverReplicator:RegisterPlayer(player)
 	end
 
-	-- Setup Humanoid for VC and bubble chat
-	self:SetupHumanoid(characterModel)
-
-	-- Setup health tracking for player
-	HealthSystem:SetupPlayer(player, 150) -- 150 max health as requested
+	-- Setup Humanoid for VC, bubble chat, and health
+	self:SetupHumanoid(characterModel, player)
 
 	-- NOTE: Death detection is handled CLIENT-SIDE (client has the physics-enabled Root part)
 	-- Server's HumanoidRootPart is anchored and doesn't move, so checking Y position here won't work
 
 	-- Fire event to ALL clients to setup visual parts (so everyone can see this character)
 	RemoteEvents:FireAllClients("CharacterSpawned", characterModel)
+
+	-- NOTE: Initial health sync happens in CharacterSetupComplete event handler
+	-- This ensures client's Humanoid exists after they rebuild the character
 
 	-- Mark spawn as complete
 	self.IsSpawningCharacter[player.UserId] = false
@@ -264,9 +288,6 @@ function CharacterService:CleanupPlayerData(player)
 		end
 	end
 
-	-- Clean up health tracking
-	HealthSystem:CleanupPlayer(player)
-
 	self.ActiveCharacters[player] = nil
 
 	-- Clean up spawn state tracking
@@ -282,7 +303,7 @@ function CharacterService:GetAllCharacters()
 	return table.clone(self.ActiveCharacters)
 end
 
-function CharacterService:SetupHumanoid(characterModel)
+function CharacterService:SetupHumanoid(characterModel, player)
 	local humanoidRootPart = CharacterLocations:GetHumanoidRootPart(characterModel)
 	local head = CharacterLocations:GetHumanoidHead(characterModel)
 
@@ -315,9 +336,16 @@ function CharacterService:SetupHumanoid(characterModel)
 	humanoid.NameDisplayDistance = humanoidConfig.NameDisplayDistance
 	humanoid.DisplayDistanceType = humanoidConfig.DisplayDistanceType
 
-	-- Health settings
-	humanoid.MaxHealth = humanoidConfig.MaxHealth
-	humanoid.Health = humanoidConfig.Health
+	-- Health settings from HealthConfig
+	local healthConfig = Config.Health.Player
+	humanoid.MaxHealth = healthConfig.MaxHealth
+	humanoid.Health = healthConfig.StartHealth
+
+	-- Disable health regeneration
+	local regenerationScript = humanoid:FindFirstChild("Health")
+	if regenerationScript then
+		regenerationScript:Destroy()
+	end
 
 	-- Disable unnecessary states for performance
 	for _, state in ipairs(humanoidConfig.DisabledStates) do
@@ -328,8 +356,43 @@ function CharacterService:SetupHumanoid(characterModel)
 	PartUtils:MakePartInvisible(humanoidRootPart)
 	PartUtils:MakePartInvisible(head)
 
-	Log:Info("CHARACTER", "Humanoid configured for voice chat", { Character = characterModel.Name })
+	-- NOTE: Death is now handled client-side via PlayerDied RemoteEvent
+	-- The client's Humanoid.Died event (in CharacterSetup.lua) triggers death notification
+	-- Server's Humanoid.Died event is NOT used because client destroys/rebuilds the Humanoid
+
+	Log:Info("CHARACTER", "Humanoid configured", {
+		Character = characterModel.Name,
+		MaxHealth = humanoid.MaxHealth,
+		Health = humanoid.Health,
+	})
 	return true
+end
+
+function CharacterService:OnPlayerDeath(player, deathData)
+	-- Get killer from client-provided death data
+	local killer = deathData and deathData.Killer or nil
+	local wasHeadshot = deathData and deathData.WasHeadshot or false
+
+	Log:Info("CHARACTER", "Player died", {
+		Player = player.Name,
+		Killer = killer and killer.Name or "None",
+		Headshot = wasHeadshot,
+	})
+
+	-- Broadcast death event to all clients (for kill feed, stats, etc.)
+	RemoteEvents:FireAllClients("PlayerKilled", {
+		Player = player,
+		Killer = killer,
+		Headshot = wasHeadshot,
+	})
+
+	-- Schedule respawn after delay
+	local respawnDelay = Config.Health.Player.RespawnDelay
+	task.delay(respawnDelay, function()
+		if player and player.Parent then -- Check player is still in game
+			self:SpawnCharacter(player)
+		end
+	end)
 end
 
 function CharacterService:GetSpawnPosition()

@@ -216,25 +216,25 @@ function CharacterSetup:OnCharacterSpawned(character)
 		ExistingChildren = #character:GetChildren(),
 	})
 
-	-- CRITICAL: Clone FIRST, then destroy (keeps model populated for player.Character)
-	-- Collect objects to destroy AFTER iteration to prevent race condition
-	local objectsToRemove = {}
-	for _, object in pairs(character:GetChildren()) do
-		local newObject = object:Clone()
-		newObject.Parent = character
-		table.insert(objectsToRemove, object)
-	end
-
-	-- Now destroy after iteration completes (prevents skipping/double-processing)
-	for _, object in ipairs(objectsToRemove) do
-		object:Destroy()
-	end
+	-- CRITICAL: DO NOT destroy Humanoid, HumanoidRootPart, or Head!
+	-- These are needed for voice chat AND CoreGui healthbar connection
+	-- Destroying and cloning the Humanoid breaks Roblox's CoreGui healthbar tracking
 
 	-- Clone ALL missing parts from template (Root, Collider, Rig that server didn't have)
 	-- EXCLUDE Hitbox for local player (only needed for other players' hit detection)
+	-- Also EXCLUDE Humanoid, HumanoidRootPart, Head (keep server's versions for CoreGui)
+	local excludeForLocal = { "Hitbox", "Humanoid", "HumanoidRootPart", "Head" }
 	for _, templatePart in pairs(characterTemplate:GetChildren()) do
-		-- Only clone if this part doesn't exist yet AND it's not a Hitbox
-		if not character:FindFirstChild(templatePart.Name) and templatePart.Name ~= "Hitbox" then
+		-- Only clone if this part doesn't exist yet AND it's not excluded
+		local shouldExclude = false
+		for _, excludeName in ipairs(excludeForLocal) do
+			if templatePart.Name == excludeName then
+				shouldExclude = true
+				break
+			end
+		end
+
+		if not shouldExclude and not character:FindFirstChild(templatePart.Name) then
 			local newObject = templatePart:Clone()
 			newObject.Parent = character
 		end

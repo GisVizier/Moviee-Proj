@@ -150,7 +150,14 @@ function CharacterLocations:GetHumanoidInstance(character)
 	if not character or not character.Parent then
 		return nil
 	end
-	return character:FindFirstChildOfClass("Humanoid")
+	-- IMPORTANT: Only get Humanoid that's a DIRECT child of Character (not in Rig)
+	-- The Rig also has a Humanoid for cosmetics, but the health Humanoid is directly under Character
+	for _, child in ipairs(character:GetChildren()) do
+		if child:IsA("Humanoid") then
+			return child
+		end
+	end
+	return nil
 end
 
 -- Helper function to get all collider models

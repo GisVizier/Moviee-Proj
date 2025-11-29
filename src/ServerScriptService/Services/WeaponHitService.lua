@@ -15,7 +15,7 @@ local RemoteEvents = require(Locations.Modules.RemoteEvents)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
 local HitscanSystem = require(Locations.Modules.Weapons.Systems.HitscanSystem)
 local WeaponConfig = require(Locations.Modules.Weapons.Configs)
-local HealthSystem = require(Locations.Modules.Systems.Character.HealthSystem)
+local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
 
 -- Configuration (tolerance-based validation)
 local MAX_DISTANCE_TOLERANCE = 50 -- studs - accounts for lag and movement
@@ -85,70 +85,28 @@ function WeaponHitService:ValidateAndProcessHit(player: Player, hitData: any)
 		return
 	end
 
-	-- Check if shotgun mode
-	local isShotgun = hitData.IsShotgun or false
-
-	if isShotgun then
-		-- SHOTGUN MODE: Process multiple pellet hits
-		self:ProcessShotgunHits(player, hitData, weaponConfig)
-	else
-		-- NORMAL MODE: Process single hit
-		-- If no hit, just log and return (client missed)
-		if not hitData.HitPosition then
-			LogService:Debug("WEAPON_HIT", "Client missed shot", {
-				Player = player.Name,
-				Weapon = hitData.WeaponName,
-			})
-			return
-		end
-
-		-- CLIENT-TRUSTED MODE: Accept all client hits without validation
-		-- Use client-provided data directly (no server raycast, no distance/time checks)
-		local isHeadshot = hitData.IsHeadshot or false
-		local targetPlayer = hitData.TargetPlayer
-		local distance = hitData.Distance or 0
-
-		if targetPlayer then
-			-- Calculate final damage (with distance falloff if applicable)
-			local finalDamage = self:CalculateDamage(weaponConfig, distance, isHeadshot)
-
-			-- Apply damage
-			local hitPartName = hitData.HitPartName or "Unknown"
-			self:ApplyDamage(targetPlayer, finalDamage, player, isHeadshot, hitPartName)
-
-			LogService:Info("WEAPON_HIT", "Hit confirmed", {
-				Shooter = player.Name,
-				Target = targetPlayer.Name,
-				Damage = finalDamage,
-				Headshot = isHeadshot,
-				Distance = distance,
-				HitPart = hitPartName,
-			})
-		else
-			LogService:Debug("WEAPON_HIT", "Client hit non-player object", {
-				Player = player.Name,
-				HitPosition = hitData.HitPosition,
-			})
-		end
-	end
+	-- All weapons now use the Hits array format (even single-shot weapons)
+	-- This simplifies the code and makes it consistent across all weapon types
+	self:ProcessHits(player, hitData, weaponConfig)
 end
 
 --[[
-	Processes shotgun hits (multiple pellets)
-	Damage is divided equally among all pellets, and each hit applies its share
+	Processes weapon hits (single or multiple)
+	For weapons with multiple pellets (shotguns), damage is divided equally among all pellets
 
 	@param player - The player who fired the weapon
 	@param hitData - Hit data containing Hits array and PelletCount
 	@param weaponConfig - Weapon configuration
 ]]
-function WeaponHitService:ProcessShotgunHits(player: Player, hitData: any, weaponConfig: any)
+function WeaponHitService:ProcessHits(player: Player, hitData: any, weaponConfig: any)
 	local pelletCount = hitData.PelletCount or 1
 	local hits = hitData.Hits or {}
 
 	if #hits == 0 then
-		LogService:Debug("WEAPON_HIT", "Shotgun missed all pellets", {
+		LogService:Debug("WEAPON_HIT", "Weapon missed all shots", {
 			Player = player.Name,
 			Weapon = hitData.WeaponName,
+			PelletCount = pelletCount,
 		})
 		return
 	end
@@ -161,7 +119,8 @@ function WeaponHitService:ProcessShotgunHits(player: Player, hitData: any, weapo
 	local damageByPlayer = {} -- {[Player] = {totalDamage, headshots, bodyshots, hitParts}}
 
 	for pelletIndex, hitInfo in ipairs(hits) do
-		local targetPlayer = hitInfo.TargetPlayer
+		-- Convert TargetUserId back to Player (Player objects don't serialize over RemoteEvents)
+		local targetPlayer = hitInfo.TargetUserId and Players:GetPlayerByUserId(hitInfo.TargetUserId) or nil
 		local isHeadshot = hitInfo.IsHeadshot or false
 		local distance = hitInfo.Distance or 0
 		local hitPartName = hitInfo.HitPartName or "Unknown"
@@ -206,8 +165,8 @@ function WeaponHitService:ProcessShotgunHits(player: Player, hitData: any, weapo
 			-- Track hit parts
 			table.insert(damageByPlayer[targetPlayer].hitParts, hitPartName)
 
-			LogService:Debug("WEAPON_HIT", "Pellet hit registered", {
-				Pellet = pelletIndex,
+			LogService:Debug("WEAPON_HIT", "Hit registered", {
+				HitIndex = pelletIndex,
 				Shooter = player.Name,
 				Target = targetPlayer.Name,
 				Damage = pelletDamage,
@@ -224,11 +183,11 @@ function WeaponHitService:ProcessShotgunHits(player: Player, hitData: any, weapo
 
 		self:ApplyDamage(targetPlayer, damageInfo.totalDamage, player, isHeadshot, hitPartsString)
 
-		LogService:Info("WEAPON_HIT", "Shotgun hit confirmed", {
+		LogService:Info("WEAPON_HIT", "Hit confirmed", {
 			Shooter = player.Name,
 			Target = targetPlayer.Name,
 			TotalDamage = damageInfo.totalDamage,
-			PelletsHit = damageInfo.headshots + damageInfo.bodyshots,
+			HitsCount = damageInfo.headshots + damageInfo.bodyshots,
 			Headshots = damageInfo.headshots,
 			Bodyshots = damageInfo.bodyshots,
 			HitParts = hitPartsString,
@@ -327,16 +286,67 @@ function WeaponHitService:ApplyDamage(
 	isHeadshot: boolean,
 	hitPartName: string
 )
-	-- Apply damage through HealthSystem
-	local killed = HealthSystem:DamagePlayer(targetPlayer, damage, shooterPlayer, isHeadshot)
-
-	LogService:Info("WEAPON_HIT", "Damage applied", {
+	LogService:Info("WEAPON_HIT", "ApplyDamage called", {
 		Target = targetPlayer.Name,
 		Shooter = shooterPlayer.Name,
 		Damage = damage,
 		Headshot = isHeadshot,
 		HitPart = hitPartName,
+	})
+
+	-- Get target's character and humanoid
+	local character = targetPlayer.Character
+	if not character then
+		LogService:Warn("WEAPON_HIT", "Target has no character", { Target = targetPlayer.Name })
+		return
+	end
+
+	local humanoid = CharacterLocations:GetHumanoidInstance(character)
+	if not humanoid then
+		LogService:Warn("WEAPON_HIT", "Target has no humanoid", { Target = targetPlayer.Name })
+		return
+	end
+
+	if humanoid.Health <= 0 then
+		LogService:Debug("WEAPON_HIT", "Target is already dead", {
+			Target = targetPlayer.Name,
+			Health = humanoid.Health,
+		})
+		return
+	end
+
+	-- SERVER DOES NOT APPLY DAMAGE - Client owns the Humanoid and rebuilds it
+	-- Server only validates hits, calculates damage, and broadcasts to clients
+	-- The client will apply damage to its own Humanoid instance
+
+	-- Calculate new health (server-side tracking)
+	local healthBefore = humanoid.Health
+	local healthAfter = math.max(0, healthBefore - damage)
+	local killed = healthAfter <= 0
+
+	-- Update server's Humanoid for tracking (even though client owns the actual Humanoid)
+	humanoid.Health = healthAfter
+
+	LogService:Info("WEAPON_HIT", "Damage calculated and broadcasted", {
+		Target = targetPlayer.Name,
+		Shooter = shooterPlayer.Name,
+		Damage = damage,
+		Headshot = isHeadshot,
+		HitPart = hitPartName,
+		HealthBefore = healthBefore,
+		HealthAfter = healthAfter,
 		Killed = killed,
+		ActualDamageDone = healthBefore - healthAfter,
+	})
+
+	-- Broadcast health change to ALL clients (they will update their local Humanoids)
+	RemoteEvents:FireAllClients("PlayerHealthChanged", {
+		Player = targetPlayer,
+		Health = healthAfter,
+		MaxHealth = humanoid.MaxHealth,
+		Damage = damage,
+		Attacker = shooterPlayer,
+		Headshot = isHeadshot,
 	})
 
 	-- Broadcast damage to all clients for visual feedback (blood effects, damage numbers, etc.)

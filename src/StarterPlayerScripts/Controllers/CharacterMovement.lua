@@ -339,8 +339,14 @@ function CharacterMovement:CheckDeath()
 			Threshold = deathThreshold,
 		})
 
-		-- Notify server of death (server will handle respawn via HealthSystem)
-		RemoteEvents:FireServer("PlayerDied")
+		-- Get player's Humanoid and kill them (Humanoid.Died event will handle respawn)
+		local player = game.Players.LocalPlayer
+		if player and player.Character then
+			local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+			if humanoid and humanoid.Health > 0 then
+				humanoid.Health = 0 -- Kill player (triggers Humanoid.Died on server)
+			end
+		end
 
 		-- Disable movement loop to prevent further updates until respawn
 		if self.CharacterController.Connection then

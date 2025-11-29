@@ -6,7 +6,7 @@ local WeaponConfig = {}
 
 WeaponConfig.DefaultWeapon = {
 	Type = "Gun", -- "Gun" or "Melee"
-	Name = "Shotgun", -- "Revolver", "Shotgun", "Knife", etc.
+	Name = "Revolver", -- "Revolver", "Shotgun", "Knife", etc.
 }
 
 -- =============================================================================

@@ -103,6 +103,69 @@ RemoteEvents:ConnectClient("CharacterRemoving", function(character)
 	end
 end)
 
+-- Health sync system - update client Humanoid health when server applies damage
+RemoteEvents:ConnectClient("PlayerHealthChanged", function(healthData)
+	local targetPlayer = healthData.Player
+	if not targetPlayer or not targetPlayer.Character then
+		return
+	end
+
+	local character = targetPlayer.Character
+	local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
+	local humanoid = CharacterLocations:GetHumanoidInstance(character)
+
+	if humanoid then
+		-- CRITICAL: Set MaxHealth FIRST, then set Health
+		-- Roblox automatically clamps Health to MaxHealth, so order matters
+		local oldMaxHealth = humanoid.MaxHealth
+		local oldHealth = humanoid.Health
+
+		humanoid.MaxHealth = healthData.MaxHealth
+		humanoid.Health = healthData.Health
+
+		-- Debug: Verify the health was actually set
+		if targetPlayer == LocalPlayer then
+			LogService:Info("HEALTH_SYNC", "Local player Humanoid updated", {
+				OldMaxHealth = oldMaxHealth,
+				OldHealth = oldHealth,
+				NewMaxHealth = humanoid.MaxHealth,
+				NewHealth = humanoid.Health,
+				RequestedHealth = healthData.Health,
+				HumanoidPath = humanoid:GetFullName(),
+			})
+		end
+
+		-- If this is the local player and they died, notify server with killer info
+		if targetPlayer == LocalPlayer and healthData.Health <= 0 then
+			LogService:Info("HEALTH_SYNC", "Local player died - notifying server", {
+				Attacker = healthData.Attacker and healthData.Attacker.Name or "Unknown",
+				Headshot = healthData.Headshot,
+			})
+
+			-- Send death notification to server with killer info
+			RemoteEvents:FireServer("PlayerDied", {
+				Killer = healthData.Attacker,
+				WasHeadshot = healthData.Headshot,
+			})
+		end
+
+		LogService:Info("HEALTH_SYNC", "Synced health to client Humanoid", {
+			Player = targetPlayer.Name,
+			Health = healthData.Health,
+			MaxHealth = healthData.MaxHealth,
+			Damage = healthData.Damage,
+			Attacker = healthData.Attacker and healthData.Attacker.Name or "Unknown",
+			Headshot = healthData.Headshot,
+			IsDead = healthData.Health <= 0,
+		})
+	else
+		LogService:Warn("HEALTH_SYNC", "Failed to find Humanoid for health sync", {
+			Player = targetPlayer.Name,
+			HasCharacter = targetPlayer.Character ~= nil,
+		})
+	end
+end)
+
 -- Register replication systems in the registry
 ServiceRegistry:RegisterSystem("ClientReplicator", ClientReplicator)
 ServiceRegistry:RegisterSystem("RemoteReplicator", RemoteReplicator)
