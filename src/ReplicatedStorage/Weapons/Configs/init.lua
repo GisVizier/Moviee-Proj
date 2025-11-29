@@ -3,15 +3,27 @@ local WeaponConfig = {}
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local WeaponConfigsFolder = script
 
--- Import weapon configurations by category
-WeaponConfig.Guns = {
-	Revolver = require(WeaponConfigsFolder.Guns.Revolver),
-	Shotgun = require(WeaponConfigsFolder.Guns.Shotgun),
-}
+-- Auto-discover and load weapon configurations by category
+local function LoadWeaponCategory(categoryFolder)
+	local configs = {}
+	if categoryFolder then
+		for _, configModule in ipairs(categoryFolder:GetChildren()) do
+			if configModule:IsA("ModuleScript") then
+				local success, config = pcall(require, configModule)
+				if success then
+					configs[configModule.Name] = config
+				else
+					warn("[WeaponConfig] Failed to load", categoryFolder.Name, configModule.Name, ":", config)
+				end
+			end
+		end
+	end
+	return configs
+end
 
-WeaponConfig.Melee = {
-	Knife = require(WeaponConfigsFolder.Melee.Knife),
-}
+-- Auto-load all weapon categories
+WeaponConfig.Guns = LoadWeaponCategory(WeaponConfigsFolder:FindFirstChild("Guns"))
+WeaponConfig.Melee = LoadWeaponCategory(WeaponConfigsFolder:FindFirstChild("Melee"))
 
 -- Helper function to get weapon config by type and name
 function WeaponConfig:GetWeaponConfig(weaponType, weaponName)

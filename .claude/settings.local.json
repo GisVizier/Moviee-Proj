@@ -30,7 +30,9 @@
       "Bash(rojo sourcemap:*)",
       "Bash(cat:*)",
       "Bash(nul)",
-      "Bash(tree:*)"
+      "Bash(tree:*)",
+      "Bash(cd:*)",
+      "Bash(lua:*)"
     ],
     "deny": [],
     "ask": []

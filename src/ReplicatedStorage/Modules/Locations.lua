@@ -142,6 +142,20 @@ if systemsFolder then
 	coreSystemsFolder = safeWaitForChild(systemsFolder, "Core", 3)
 end
 
+-- Auto-load action modules from a category folder
+local function LoadActionCategory(categoryFolder)
+	local actions = {}
+	if categoryFolder then
+		for _, child in ipairs(categoryFolder:GetChildren()) do
+			-- Include both ModuleScripts (like BaseGun) and Folders (like Revolver/)
+			if child:IsA("ModuleScript") or child:IsA("Folder") then
+				actions[child.Name] = child
+			end
+		end
+	end
+	return actions
+end
+
 -- Cache weapon subfolders
 local weaponActionsFolder, weaponConfigsFolder, weaponManagersFolder, weaponSystemsFolder
 local gunActionsFolder, meleeActionsFolder
@@ -235,17 +249,8 @@ Locations.Modules = {
 			HitscanSystem = weaponSystemsFolder.HitscanSystem,
 		} or {},
 		Actions = {
-			Gun = gunActionsFolder and {
-				BaseGun = gunActionsFolder.BaseGun,
-				Revolver = gunActionsFolder.Revolver,
-				Shotgun = gunActionsFolder.Shotgun,
-				AssaultRifle = gunActionsFolder.AssaultRifle,
-				SniperRifle = gunActionsFolder.SniperRifle,
-			} or {},
-			Melee = meleeActionsFolder and {
-				BaseMelee = meleeActionsFolder.BaseMelee,
-				Knife = meleeActionsFolder.Knife,
-			} or {},
+			Gun = LoadActionCategory(gunActionsFolder),
+			Melee = LoadActionCategory(meleeActionsFolder),
 		},
 	},
 }
