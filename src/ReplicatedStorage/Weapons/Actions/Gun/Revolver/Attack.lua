@@ -17,6 +17,8 @@ local Locations = require(ReplicatedStorage.Modules.Locations)
 local BaseGun = require(Locations.Modules.Weapons.Actions.Gun.BaseGun)
 local HitscanSystem = require(Locations.Modules.Weapons.Systems.HitscanSystem)
 local RemoteEvents = require(Locations.Modules.RemoteEvents)
+local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
+local Config = require(Locations.Modules.Config)
 
 local localPlayer = Players.LocalPlayer
 
@@ -73,9 +75,46 @@ function Attack.Execute(weaponInstance)
 		return
 	end
 
-	-- Raycast from camera position in camera look direction
-	-- This gives the most accurate representation of where the player is aiming
-	local origin = camera.CFrame.Position
+	-- Calculate the first-person camera position (where camera would be in first person)
+	-- This ensures bullets shoot from the character's head even when in third person
+
+	-- Get the humanoid head (visual head used by camera)
+	local humanoidHead = CharacterLocations:GetHumanoidHead(character)
+	if not humanoidHead then
+		warn("[Revolver] No humanoid head found on character")
+		return
+	end
+
+	-- Determine crouch state
+	local normalHead = CharacterLocations:GetHead(character)
+	local crouchHead = CharacterLocations:GetCrouchHead(character)
+	local normalHeadVisible = normalHead and normalHead.Transparency < 1
+	local crouchHeadVisible = crouchHead and crouchHead.Transparency < 1
+	local isCrouching = crouchHeadVisible and not normalHeadVisible
+
+	-- Detect camera mode based on distance from character
+	local cameraDistance = (camera.CFrame.Position - humanoidHead.Position).Magnitude
+	local isThirdPerson = cameraDistance > 2
+
+	-- Get first-person camera offset from config
+	local firstPersonOffset = Config.Controls.Camera.FirstPersonOffset or Vector3.new(0, 0, 0)
+
+	local origin
+	if isThirdPerson then
+		-- THIRD PERSON: Calculate where first-person camera would be
+		-- Match the camera's calculation: baseHeadPosition + crouchOffset, then apply rotation and offset
+		local crouchHeightReduction = Config.Gameplay.Character.CrouchHeightReduction or 0
+		local crouchOffset = isCrouching and -crouchHeightReduction or 0
+
+		local baseHeadPosition = humanoidHead.Position
+		local headCFrame = CFrame.new(baseHeadPosition + Vector3.new(0, crouchOffset, 0))
+		local cameraYRotation = math.atan2(-camera.CFrame.LookVector.X, -camera.CFrame.LookVector.Z)
+		local characterRotation = headCFrame * CFrame.Angles(0, cameraYRotation, 0)
+		origin = (characterRotation * CFrame.new(firstPersonOffset)).Position
+	else
+		-- FIRST PERSON: Use actual camera position (already includes smooth crouch transition)
+		origin = camera.CFrame.Position
+	end
 	local maxRange = config.Damage.MaxRange or 500
 	local direction = camera.CFrame.LookVector * maxRange
 
