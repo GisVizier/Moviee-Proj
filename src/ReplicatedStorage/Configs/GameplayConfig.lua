@@ -30,9 +30,9 @@ GameplayConfig.Character = {
 	WallJump = {
 		Enabled = true, -- Enable/disable wall jumping
 		VerticalBoost = 32.95, -- Vertical velocity applied on wall jump (studs/s)
-		HorizontalBoost = 15, -- Horizontal velocity in camera direction (studs/s)		
+		HorizontalBoost = 15, -- Horizontal velocity in camera direction (studs/s)
 		WallPushForce = 40, -- How much to push away from the wall (studs/s)
-		
+
 		WallDetectionDistance = 5, -- How far to raycast for walls (studs) - increased for better detection
 		MinWallAngle = 60, -- Minimum degrees from vertical to be considered a wall - lowered to allow more surfaces
 		RequireAirborne = true, -- Require player to be airborne (not grounded)
@@ -47,6 +47,13 @@ GameplayConfig.Character = {
 	AirControlMultiplier = 0.082,
 	AirResistance = 0.25, -- Proportional air resistance for sliding when airborne (percentage velocity loss per second)
 	AirborneSlideDownforce = 225, -- Constant downward force applied when airborne during slide (studs/s²)
+
+	-- Fall speed control (air resistance when falling)
+	FallSpeed = {
+		Enabled = true, -- Enable/disable slower falling
+		MaxFallSpeed = 50, -- Maximum falling speed (studs/s) - Roblox gravity is ~196.2 studs/s²
+		DragMultiplier = 3, -- Air resistance strength (higher = more drag, slower falling)
+	},
 
 	-- Ground detection raycast settings - tweak if characters float or sink
 	GroundRayOffset = 0.25,
@@ -186,7 +193,7 @@ GameplayConfig.Sliding = {
 		JumpHeight = 35.95, -- Jump power when canceling slide (matches normal jump)
 		MinHorizontalPower = 15.7, -- Minimum horizontal power (when sliding slowly)
 		MaxHorizontalPower = 80.7, -- Maximum horizontal power (reduced from 120 for less aggressive jumps)
-		
+
 		VelocityScaling = 0.005, -- Multiplier for current slide velocity (reduced from 0.75)
 		MomentumPreservation = 0.75, -- How much existing horizontal momentum to preserve (reduced from 0.4)
 		CoyoteTime = 0.135, -- Grace period after slide stops to still allow jump cancel
@@ -198,7 +205,7 @@ GameplayConfig.Sliding = {
 			MinVerticalBoost = 36.7, -- Vertical boost on gentle uphill slopes (~5-15 degrees)
 			MaxVerticalBoost = 60, -- Vertical boost on steep ramps (~30-45 degrees)
 			MaxSlopeAngle = 60, -- Maximum slope angle for boost calculation (matches MaxWalkableSlopeAngle)
-			
+
 			ScalingExponent = 2, -- Curve shape: 1 = linear, 2 = quadratic (less boost on gentle slopes), 3 = cubic (even less)
 			HorizontalVelocityScale = 0.4, -- Percentage of current slide velocity to preserve (80%)
 			MinHorizontalVelocity = 5, -- Minimum horizontal boost velocity (studs/s)

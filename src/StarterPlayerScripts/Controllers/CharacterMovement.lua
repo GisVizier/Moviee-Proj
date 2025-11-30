@@ -9,6 +9,7 @@ local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
 local MovementUtils = require(Locations.Modules.Systems.Movement.MovementUtils)
 local ValidationUtils = require(Locations.Modules.Utils.ValidationUtils)
 local Config = require(Locations.Modules.Config)
+local ConfigCache = require(Locations.Modules.Systems.Core.ConfigCache)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
 local MovementStateManager = require(Locations.Modules.Systems.Movement.MovementStateManager)
 local SlidingSystem = require(Locations.Modules.Systems.Movement.SlidingSystem)
@@ -307,7 +308,30 @@ function CharacterMovement:ApplyMovement()
 		targetSpeed
 	)
 
-	local finalForce = vector3_new(moveForce.X, 0, moveForce.Z)
+	-- Apply air resistance when falling (slower fall speed)
+	local verticalForce = 0
+	if ConfigCache.FALL_SPEED_ENABLED and not self.CharacterController.IsGrounded then
+		local currentYVelocity = currentVelocity.Y
+
+		-- Only apply drag when falling (negative Y velocity)
+		if currentYVelocity < 0 then
+			local maxFallSpeed = -ConfigCache.MAX_FALL_SPEED -- Negative because falling is downward
+
+			-- If falling faster than max fall speed, apply strong upward drag
+			if currentYVelocity < maxFallSpeed then
+				-- Calculate drag force needed to slow down to max fall speed
+				local excessSpeed = currentYVelocity - maxFallSpeed
+				local dragForce = excessSpeed * ConfigCache.FALL_DRAG_MULTIPLIER * 1000 -- Scale up for immediate effect
+				verticalForce = -dragForce -- Negative excess * negative = positive (upward force)
+			else
+				-- Apply gentle continuous drag proportional to fall speed
+				local normalizedFallSpeed = currentYVelocity / maxFallSpeed -- 0-1 range
+				verticalForce = normalizedFallSpeed * ConfigCache.FALL_DRAG_MULTIPLIER * 500
+			end
+		end
+	end
+
+	local finalForce = vector3_new(moveForce.X, verticalForce, moveForce.Z)
 
 	self.CharacterController.VectorForce.Force = finalForce
 end

@@ -10,6 +10,11 @@ ConfigCache.WALK_SPEED = Config.Gameplay.Character.WalkSpeed
 ConfigCache.JUMP_POWER = Config.Gameplay.Character.JumpPower
 ConfigCache.AIR_CONTROL_MULTIPLIER = Config.Gameplay.Character.AirControlMultiplier
 
+-- Fall speed control
+ConfigCache.FALL_SPEED_ENABLED = Config.Gameplay.Character.FallSpeed.Enabled
+ConfigCache.MAX_FALL_SPEED = Config.Gameplay.Character.FallSpeed.MaxFallSpeed
+ConfigCache.FALL_DRAG_MULTIPLIER = Config.Gameplay.Character.FallSpeed.DragMultiplier
+
 ConfigCache.GROUND_RAY_OFFSET = Config.Gameplay.Character.GroundRayOffset
 ConfigCache.GROUND_RAY_DISTANCE = Config.Gameplay.Character.GroundRayDistance
 
