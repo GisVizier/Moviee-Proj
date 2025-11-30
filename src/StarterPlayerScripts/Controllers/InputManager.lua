@@ -57,6 +57,7 @@ InputManager.Callbacks = {
 	Look = {},
 	Sprint = {},
 	Crouch = {},
+	ToggleCameraMode = {},
 }
 
 -- Helper function to check if input matches a single keybind value
@@ -310,6 +311,9 @@ function InputManager:SetupKeyboardMouse()
 			RemoteEvents:FireServer("RequestNPCSpawn")
 		elseif input.KeyCode == Enum.KeyCode.K then
 			RemoteEvents:FireServer("RequestNPCRemoveOne")
+		elseif input.KeyCode == Enum.KeyCode.G then
+			-- Toggle camera mode (first person / third person)
+			self:FireCallbacks("ToggleCameraMode", true)
 		end
 	end)
 

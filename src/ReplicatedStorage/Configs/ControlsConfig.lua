@@ -151,6 +151,10 @@ ControlsConfig.Camera = {
 	-- First person positioning
 	FirstPersonOffset = Vector3.new(0, 0.25, -1),
 
+	-- Third person positioning
+	ThirdPersonDistance = 10, -- Distance camera is behind the character
+	ThirdPersonHeight = 0, -- Height offset above character head (0 = orbit around head level)
+
 	-- Crouch camera settings (uses GameplayConfig.Character.CrouchHeightReduction for offset amount)
 	EnableCrouchTransitionSmoothing = true, -- Set to false for instant positioning
 	CrouchTransitionSpeed = 12, -- Speed of crouch transition when smoothing is enabled

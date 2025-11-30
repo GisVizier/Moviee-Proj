@@ -150,6 +150,14 @@ function CharacterSetup:ConnectToInputs(inputManager, cameraController)
 		self.CharacterController.CharacterInput:HandleCrouchWithSlidePriority(isCrouching)
 	end)
 
+	-- Connect camera mode toggle
+	if cameraController then
+		self.CharacterController.InputManager:ConnectToInput("ToggleCameraMode", function()
+			cameraController:ToggleCameraMode()
+		end)
+		LogService:Debug("CHARACTER", "Connected camera mode toggle")
+	end
+
 	-- Mark inputs as connected to prevent duplicates
 	self.CharacterController.InputsConnected = true
 	LogService:Info("CHARACTER", "Input connections established successfully")
@@ -323,13 +331,15 @@ function CharacterSetup:OnCharacterSpawned(character)
 				limbPartsSet[partName] = true
 			end
 
-			-- Hide/show body parts based on config
+			-- Hide/show body parts based on config and camera mode
+			-- In third person mode, all rig parts should be visible
+			-- In first person mode, hide all rig parts (unless ShowRigForTesting is enabled)
 			CharacterLocations:ForEachRigPart(character, function(rigPart)
 				if Config.Gameplay.Character.ShowRigForTesting and limbPartsSet[rigPart.Name] then
-					-- Show limbs for testing
+					-- Show limbs for testing (first person only)
 					rigPart.LocalTransparencyModifier = 0
 				else
-					-- Hide everything else (head, torso, or all parts if testing disabled)
+					-- Hide by default (camera controller will show them in third person)
 					rigPart.LocalTransparencyModifier = 1
 				end
 			end)
@@ -343,7 +353,7 @@ function CharacterSetup:OnCharacterSpawned(character)
 				end
 			end
 
-			-- Always hide all accessories
+			-- Hide all accessories by default (camera controller will show them in third person)
 			for _, accessory in pairs(rigHumanoid:GetAccessories()) do
 				local handle = accessory:FindFirstChild("Handle")
 				if handle and handle:IsA("BasePart") then
@@ -354,7 +364,7 @@ function CharacterSetup:OnCharacterSpawned(character)
 			if Config.Gameplay.Character.ShowRigForTesting then
 				LogService:Debug("CHARACTER", "ShowRigForTesting enabled - limbs visible (arms, legs)")
 			else
-				LogService:Debug("CHARACTER", "Rig parts hidden for local player")
+				LogService:Debug("CHARACTER", "Rig parts hidden for local player (will show in third person)")
 			end
 
 			-- Disable CastShadow for all Rig parts to prevent self-shadowing in first-person

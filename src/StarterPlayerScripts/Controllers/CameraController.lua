@@ -50,6 +50,9 @@ CameraController.LastCrouchState = false
 CameraController.CurrentCrouchOffset = 0
 CameraController.IsTransitioning = false
 
+-- Camera mode system
+CameraController.IsThirdPerson = false
+
 function CameraController:Init()
 	-- TAKE CAMERA CONTROL
 	Camera.CameraType = Enum.CameraType.Scriptable
@@ -278,6 +281,95 @@ function CameraController:GetCrouchState()
 	return false
 end
 
+function CameraController:ToggleCameraMode()
+	self.IsThirdPerson = not self.IsThirdPerson
+	LogService:Info("CAMERA", "Camera mode toggled", { IsThirdPerson = self.IsThirdPerson })
+
+	-- Update rig visibility
+	if self.Rig then
+		self:UpdateRigVisibility()
+	end
+end
+
+function CameraController:UpdateRigVisibility()
+	if not self.Rig then
+		return
+	end
+
+	-- In third person, show all rig parts (but distance-based transparency will override)
+	-- In first person, hide all rig parts
+	local transparency = self.IsThirdPerson and 0 or 1
+
+	CharacterLocations:ForEachRigPart(self.Character, function(rigPart)
+		rigPart.LocalTransparencyModifier = transparency
+	end)
+
+	-- Handle accessories
+	local rigHumanoid = self.Rig:FindFirstChildOfClass("Humanoid")
+	if rigHumanoid then
+		for _, accessory in pairs(rigHumanoid:GetAccessories()) do
+			local handle = accessory:FindFirstChild("Handle")
+			if handle and handle:IsA("BasePart") then
+				handle.LocalTransparencyModifier = transparency
+			end
+		end
+	end
+
+	-- Always hide face decal
+	local rigHead = self.Rig:FindFirstChild("Head")
+	if rigHead then
+		local face = rigHead:FindFirstChild("face")
+		if face and face:IsA("Decal") then
+			face.Transparency = 1
+		end
+	end
+
+	LogService:Debug("CAMERA", "Updated rig visibility", {
+		IsThirdPerson = self.IsThirdPerson,
+		Transparency = transparency
+	})
+end
+
+function CameraController:UpdateDistanceBasedTransparency(cameraDistance)
+	if not self.Rig then
+		return
+	end
+
+	-- Calculate transparency based on distance
+	-- < 2 studs: fully transparent (1.0)
+	-- 2-4 studs: gradual fade from transparent to opaque
+	-- > 4 studs: fully opaque (0.0)
+	local minDistance = 2 -- Fully transparent below this
+	local maxDistance = 4 -- Fully opaque above this
+
+	local transparency
+	if cameraDistance <= minDistance then
+		transparency = 1 -- Fully transparent
+	elseif cameraDistance >= maxDistance then
+		transparency = 0 -- Fully opaque
+	else
+		-- Linear interpolation between transparent and opaque
+		local alpha = (cameraDistance - minDistance) / (maxDistance - minDistance)
+		transparency = 1 - alpha -- 1 when close, 0 when far
+	end
+
+	-- Apply transparency to all rig parts
+	CharacterLocations:ForEachRigPart(self.Character, function(rigPart)
+		rigPart.LocalTransparencyModifier = transparency
+	end)
+
+	-- Apply to accessories
+	local rigHumanoid = self.Rig:FindFirstChildOfClass("Humanoid")
+	if rigHumanoid then
+		for _, accessory in pairs(rigHumanoid:GetAccessories()) do
+			local handle = accessory:FindFirstChild("Handle")
+			if handle and handle:IsA("BasePart") then
+				handle.LocalTransparencyModifier = transparency
+			end
+		end
+	end
+end
+
 function CameraController:UpdateFirstPersonCamera()
 	if not self.Character or not self.Character.Parent then
 		return
@@ -388,13 +480,105 @@ function CameraController:UpdateFirstPersonCamera()
 	-- Apply horizontal rotation (character facing direction) to position the offset correctly
 	-- Wrap AngleY to 0-360 range for rendering
 	local wrappedAngleY = self.AngleY % 360
-	local characterRotation = headCFrame * CFrame.Angles(0, math.rad(wrappedAngleY), 0)
 
-	-- Apply offset in character's local space (so it moves with character facing)
-	local offsetPosition = characterRotation * CFrame.new(Config.Controls.Camera.FirstPersonOffset)
+	if self.IsThirdPerson then
+		-- THIRD PERSON: Orbit camera around character (like Fortnite)
+		local distance = Config.Controls.Camera.ThirdPersonDistance
+		local height = Config.Controls.Camera.ThirdPersonHeight
 
-	-- Camera looks around from this offset position (apply vertical rotation)
-	Camera.CFrame = offsetPosition * CFrame.Angles(math.rad(self.AngleX), 0, 0)
+		-- Calculate camera position by rotating around the character
+		-- Start with camera behind character, then apply vertical angle to orbit up/down
+		local horizontalRotation = CFrame.Angles(0, math.rad(wrappedAngleY), 0)
+		local verticalRotation = CFrame.Angles(math.rad(self.AngleX), 0, 0)
+
+		-- Position camera at character head + height offset, then rotate back by distance
+		local focusPoint = headCFrame + Vector3.new(0, height, 0)
+		local cameraOffset = verticalRotation * CFrame.new(0, 0, distance)
+
+		-- Calculate desired camera position
+		local desiredCameraCFrame = focusPoint * horizontalRotation * cameraOffset
+		local desiredCameraPosition = desiredCameraCFrame.Position
+
+		-- CAMERA COLLISION: Use spherecast to detect obstacles and prevent clipping
+		-- Spherecast is better than raycast because it detects collisions around the camera, not just a single line
+		local rayOrigin = focusPoint.Position
+		local rayDirection = desiredCameraPosition - rayOrigin
+		local rayDistance = rayDirection.Magnitude
+
+		local raycastParams = RaycastParams.new()
+		raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+		raycastParams.FilterDescendantsInstances = { self.Character }
+		raycastParams.RespectCanCollide = true
+		raycastParams.CollisionGroup = "Players"
+
+		-- Use Blockcast (sphere cast) with a small radius to detect obstacles more reliably
+		-- This prevents the camera from clipping through walls/ground even at angles
+		local cameraRadius = 0.5 -- Camera has a "size" of 0.5 studs
+		local spherecastResult = workspace:Spherecast(rayOrigin, cameraRadius, rayDirection, raycastParams)
+
+		local finalCameraPosition
+		if spherecastResult then
+			-- Hit something! Move camera closer to avoid clipping
+			-- Pull back a bit more (1 stud) to account for the sphere radius
+			local hitDistance = (spherecastResult.Position - rayOrigin).Magnitude
+			local safeDistance = math.max(hitDistance - 1, 0.5) -- Minimum 0.5 studs from character
+			finalCameraPosition = rayOrigin + (rayDirection.Unit * safeDistance)
+		else
+			-- No collision, use desired position
+			finalCameraPosition = desiredCameraPosition
+		end
+
+		-- Apply final camera position while maintaining look direction
+		Camera.CFrame = CFrame.new(finalCameraPosition, focusPoint.Position)
+
+		-- DISTANCE-BASED TRANSPARENCY: Fade character when camera gets too close
+		-- Use distance to character body center (not head) for better accuracy
+		local characterBodyPosition = self.PrimaryPart.Position
+		local cameraDistance = (finalCameraPosition - characterBodyPosition).Magnitude
+		self:UpdateDistanceBasedTransparency(cameraDistance)
+
+	else
+		-- FIRST PERSON: Original behavior
+		local characterRotation = headCFrame * CFrame.Angles(0, math.rad(wrappedAngleY), 0)
+		local cameraOffset = Config.Controls.Camera.FirstPersonOffset
+
+		-- Apply offset in character's local space (so it moves with character facing)
+		local offsetPosition = characterRotation * CFrame.new(cameraOffset)
+
+		-- Camera looks around from this offset position (apply vertical rotation)
+		Camera.CFrame = offsetPosition * CFrame.Angles(math.rad(self.AngleX), 0, 0)
+
+		-- In first person, restore visibility for body parts (torso, legs) but hide head/arms/accessories
+		if self.Rig then
+			local Config = require(Locations.Modules.Config)
+			local limbPartsToShow = { "Torso", "Left Leg", "Right Leg" }
+			local limbPartsSet = {}
+			for _, partName in ipairs(limbPartsToShow) do
+				limbPartsSet[partName] = true
+			end
+
+			CharacterLocations:ForEachRigPart(self.Character, function(rigPart)
+				if Config.Gameplay.Character.ShowRigForTesting and limbPartsSet[rigPart.Name] then
+					-- Show limbs for testing in first person
+					rigPart.LocalTransparencyModifier = 0
+				else
+					-- Hide everything else (head, arms, or all parts if testing disabled)
+					rigPart.LocalTransparencyModifier = 1
+				end
+			end)
+
+			-- Always hide accessories in first person
+			local rigHumanoid = self.Rig:FindFirstChildOfClass("Humanoid")
+			if rigHumanoid then
+				for _, accessory in pairs(rigHumanoid:GetAccessories()) do
+					local handle = accessory:FindFirstChild("Handle")
+					if handle and handle:IsA("BasePart") then
+						handle.LocalTransparencyModifier = 1
+					end
+				end
+			end
+		end
+	end
 
 	-- CRITICAL: Update Camera.Focus to tell Roblox where to prioritize rendering
 	-- This controls shadow distance, LOD, dynamic lighting, and other rendering optimizations
