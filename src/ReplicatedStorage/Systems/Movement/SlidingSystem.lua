@@ -602,8 +602,14 @@ function SlidingSystem:UpdateSlide(deltaTime)
 
 	-- Stop slide if too slow
 	if self.SlideVelocity <= slideConfig.MinVelocity then
-		-- Always transition to crouch
-		self:StopSlide(true) -- true = transition to crouch
+		-- Check if player should transition to sprinting or crouching
+		local shouldTransitionToCrouch = true
+		if self.CharacterController then
+			local autoSprint = Config.Gameplay.Character.AutoSprint
+			local isSprinting = self.CharacterController.IsSprinting or autoSprint
+			shouldTransitionToCrouch = not isSprinting
+		end
+		self:StopSlide(shouldTransitionToCrouch)
 		return
 	end
 end
