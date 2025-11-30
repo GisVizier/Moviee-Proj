@@ -18,7 +18,7 @@ GameplayConfig.Character = {
 	-- Basic movement speeds
 	SprintSpeed = 28, -- Sprint speed (current walk speed)
 	WalkSpeed = 15, -- Walk speed (75% of sprint, between crouch and sprint)
-	JumpPower = 36.7,
+	JumpPower = 40.7,
 
 	-- Sprint settings
 	AutoSprint = false, -- Auto-sprint when moving (PC/Controller). Mobile always auto-sprints.
@@ -29,7 +29,7 @@ GameplayConfig.Character = {
 	-- Wall jump settings
 	WallJump = {
 		Enabled = true, -- Enable/disable wall jumping
-		VerticalBoost = 32.95, -- Vertical velocity applied on wall jump (studs/s)
+		VerticalBoost = 40.95, -- Vertical velocity applied on wall jump (studs/s)
 		HorizontalBoost = 15, -- Horizontal velocity in camera direction (studs/s)
 		WallPushForce = 40, -- How much to push away from the wall (studs/s)
 
@@ -44,15 +44,16 @@ GameplayConfig.Character = {
 	-- Movement physics
 	MovementForce = 455.7, -- How fast character accelerates - higher = more responsive
 	FrictionMultiplier = 0.67, -- How fast momentum decays when no input (lower = more momentum retention)
-	AirControlMultiplier = 0.082,
-	AirResistance = 0.25, -- Proportional air resistance for sliding when airborne (percentage velocity loss per second)
+	AirControlMultiplier = 0.085,
+	
+	AirResistance = 0.75, -- Proportional air resistance for sliding when airborne (percentage velocity loss per second)
 	AirborneSlideDownforce = 225, -- Constant downward force applied when airborne during slide (studs/s²)
 
 	-- Fall speed control (air resistance when falling)
 	FallSpeed = {
 		Enabled = true, -- Enable/disable slower falling
-		MaxFallSpeed = 50, -- Maximum falling speed (studs/s) - Roblox gravity is ~196.2 studs/s²
-		DragMultiplier = 3, -- Air resistance strength (higher = more drag, slower falling)
+		MaxFallSpeed = 1.08, -- Maximum falling speed (studs/s) - Roblox gravity is ~196.2 studs/s²
+		DragMultiplier = 0.015, -- Air resistance strength (higher = more drag, slower falling)
 	},
 
 	-- Ground detection raycast settings - tweak if characters float or sink
@@ -190,19 +191,19 @@ GameplayConfig.Sliding = {
 	-- Jump cancel system
 	JumpCancel = {
 		Enabled = true,
-		JumpHeight = 35.95, -- Jump power when canceling slide (matches normal jump)
-		MinHorizontalPower = 15.7, -- Minimum horizontal power (when sliding slowly)
-		MaxHorizontalPower = 80.7, -- Maximum horizontal power (reduced from 120 for less aggressive jumps)
+		JumpHeight = 40.95, -- Jump power when canceling slide (matches normal jump)
+		MinHorizontalPower = 25.7, -- Minimum horizontal power (when sliding slowly)
+		MaxHorizontalPower = 45.7, -- Maximum horizontal power (reduced from 120 for less aggressive jumps)
 
 		VelocityScaling = 0.005, -- Multiplier for current slide velocity (reduced from 0.75)
-		MomentumPreservation = 0.75, -- How much existing horizontal momentum to preserve (reduced from 0.4)
+		MomentumPreservation = 0.5, -- How much existing horizontal momentum to preserve (reduced from 0.4)
 		CoyoteTime = 0.135, -- Grace period after slide stops to still allow jump cancel
 
 		-- Uphill boost settings (activates when jump canceling while sliding uphill)
 		UphillBoost = {
 			Enabled = true,
 			SlopeThreshold = 0.45, -- Match sliding system's slope detection (same as line 133)
-			MinVerticalBoost = 36.7, -- Vertical boost on gentle uphill slopes (~5-15 degrees)
+			MinVerticalBoost = 40.7, -- Vertical boost on gentle uphill slopes (~5-15 degrees)
 			MaxVerticalBoost = 60, -- Vertical boost on steep ramps (~30-45 degrees)
 			MaxSlopeAngle = 60, -- Maximum slope angle for boost calculation (matches MaxWalkableSlopeAngle)
 
