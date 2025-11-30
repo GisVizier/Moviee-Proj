@@ -285,49 +285,8 @@ function CameraController:ToggleCameraMode()
 	self.IsThirdPerson = not self.IsThirdPerson
 	LogService:Info("CAMERA", "Camera mode toggled", { IsThirdPerson = self.IsThirdPerson })
 
-	-- Update rig visibility
-	if self.Rig then
-		self:UpdateRigVisibility()
-	end
-end
-
-function CameraController:UpdateRigVisibility()
-	if not self.Rig then
-		return
-	end
-
-	-- In third person, show all rig parts (but distance-based transparency will override)
-	-- In first person, hide all rig parts
-	local transparency = self.IsThirdPerson and 0 or 1
-
-	CharacterLocations:ForEachRigPart(self.Character, function(rigPart)
-		rigPart.LocalTransparencyModifier = transparency
-	end)
-
-	-- Handle accessories
-	local rigHumanoid = self.Rig:FindFirstChildOfClass("Humanoid")
-	if rigHumanoid then
-		for _, accessory in pairs(rigHumanoid:GetAccessories()) do
-			local handle = accessory:FindFirstChild("Handle")
-			if handle and handle:IsA("BasePart") then
-				handle.LocalTransparencyModifier = transparency
-			end
-		end
-	end
-
-	-- Always hide face decal
-	local rigHead = self.Rig:FindFirstChild("Head")
-	if rigHead then
-		local face = rigHead:FindFirstChild("face")
-		if face and face:IsA("Decal") then
-			face.Transparency = 1
-		end
-	end
-
-	LogService:Debug("CAMERA", "Updated rig visibility", {
-		IsThirdPerson = self.IsThirdPerson,
-		Transparency = transparency
-	})
+	-- Transparency is handled by the camera update loop (UpdateFirstPersonCamera)
+	-- on the same frame the camera moves to prevent visible flashing
 end
 
 function CameraController:UpdateDistanceBasedTransparency(cameraDistance)
