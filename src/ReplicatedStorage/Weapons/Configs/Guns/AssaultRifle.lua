@@ -22,10 +22,8 @@ AssaultRifleConfig.Damage = {
 	-- Headshot damage is applied when hitting the head hitbox
 	HeadshotDamage = 50,
 
-	-- Damage falloff
-	MinRange = 50,           -- Range where damage starts falling off
-	MaxRange = 300,         -- Range where damage reaches minimum
-	MinDamageMultiplier = 0.6, -- Minimum damage multiplier at max range
+	-- No damage falloff (always full damage at any range)
+	-- MinRange, MaxRange, MinDamageMultiplier intentionally omitted
 }
 
 -- =============================================================================

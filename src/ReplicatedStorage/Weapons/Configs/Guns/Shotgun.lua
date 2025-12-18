@@ -25,10 +25,8 @@ ShotgunConfig.Damage = {
 	-- With 8 pellets, each pellet headshot does 160 / 8 = 20 damage
 	HeadshotDamage = 160,
 
-	-- Damage falloff (shotguns lose effectiveness at range)
-	MinRange = 10, -- Full damage within 10 studs
-	MaxRange = 50, -- Minimum damage at 50 studs
-	MinDamageMultiplier = 0.2, -- 20% damage at max range
+	-- No damage falloff (always full damage at any range)
+	-- MinRange, MaxRange, MinDamageMultiplier intentionally omitted
 }
 
 -- =============================================================================
