@@ -149,12 +149,14 @@ function Attack.Execute(weaponInstance)
 		-- Normal mode: single raycast
 		local singleResult = HitscanSystem:PerformRaycast(origin, direction, character, tostring(player.UserId))
 		if singleResult then
-			raycastResults = {singleResult}
+			raycastResults = {{Result = singleResult, Direction = direction}}
 		end
 	end
 
 	-- DEBUG: Visualize all raycast paths
-	for pelletIndex, raycastResult in ipairs(raycastResults) do
+	for pelletIndex, pelletData in ipairs(raycastResults) do
+		local raycastResult = pelletData.Result
+		local pelletDirection = pelletData.Direction
 		local beamAttachment0 = Instance.new("Attachment")
 		local beamAttachment1 = Instance.new("Attachment")
 		local beam = Instance.new("Beam")
@@ -182,7 +184,7 @@ function Attack.Execute(weaponInstance)
 					print("[Shotgun] DEBUG - Pellet", pelletIndex, "HIT PLAYER BODY!")
 				end
 			else
-				beam.Color = ColorSequence.new(Color3.new(0, 0, 0)) -- Black = wall/object hit
+				beam.Color = ColorSequence.new(Color3.new(0.5, 0.5, 0.5)) -- Gray = wall/object hit
 				print("[Shotgun] DEBUG - Pellet", pelletIndex, "Hit wall/object (not a player)")
 			end
 
@@ -190,9 +192,10 @@ function Attack.Execute(weaponInstance)
 			print("[Shotgun] DEBUG - Pellet", pelletIndex, "Hit Position:", raycastResult.Position)
 			print("[Shotgun] DEBUG - Pellet", pelletIndex, "Distance:", raycastResult.Distance)
 		else
-			beamAttachment1.WorldPosition = origin + direction
-			beam.Color = ColorSequence.new(Color3.new(0, 0, 0)) -- Black = complete miss
-			print("[Shotgun] DEBUG - Pellet", pelletIndex, "No hit detected")
+			-- No hit - extend beam to max range in the pellet's actual direction
+			beamAttachment1.WorldPosition = origin + pelletDirection
+			beam.Color = ColorSequence.new(Color3.new(0.5, 0.5, 0.5)) -- Gray = complete miss (not hitting a person)
+			print("[Shotgun] DEBUG - Pellet", pelletIndex, "No hit detected - beam extends to max range")
 		end
 
 		beam.Attachment0 = beamAttachment0
@@ -248,7 +251,8 @@ function Attack.Execute(weaponInstance)
 	}
 
 	-- Process all raycast results
-	for pelletIndex, raycastResult in ipairs(raycastResults) do
+	for pelletIndex, pelletData in ipairs(raycastResults) do
+		local raycastResult = pelletData.Result
 		if raycastResult then
 			local hitInfo = {
 				HitPosition = raycastResult.Position,

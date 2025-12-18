@@ -166,7 +166,7 @@ end
 	@param pelletCount - Number of pellets/rays to cast
 	@param shooterCharacter - The character model of the shooter
 	@param cacheKey - Optional cache key for RaycastParams reuse
-	@return Array of RaycastResults (may contain nils for missed shots)
+	@return Array of tables containing {Result = RaycastResult?, Direction = Vector3}
 ]]
 function HitscanSystem:PerformSpreadRaycast(
 	origin: Vector3,
@@ -175,7 +175,7 @@ function HitscanSystem:PerformSpreadRaycast(
 	pelletCount: number,
 	shooterCharacter: Model,
 	cacheKey: string?
-): { RaycastResult? }
+): { { Result: RaycastResult?, Direction: Vector3 } }
 	local results = {}
 	local params = self:CreateWeaponRaycastParams(shooterCharacter, cacheKey)
 
@@ -184,18 +184,22 @@ function HitscanSystem:PerformSpreadRaycast(
 	local baseLookVector = baseDirection.Unit
 
 	for i = 1, pelletCount do
-		-- Calculate random spread offset
+		-- Calculate random spread offset in degrees, then convert to radians
 		local randomX = math.rad(math.random() * spreadAngle * 2 - spreadAngle)
 		local randomY = math.rad(math.random() * spreadAngle * 2 - spreadAngle)
 
-		-- Create spread direction
-		local spreadCFrame = CFrame.fromOrientation(randomX, randomY, 0)
-		local spreadDirection = (CFrame.new(Vector3.new()) * spreadCFrame).LookVector
-		local finalDirection = (baseLookVector + spreadDirection).Unit * maxRange
+		-- Apply spread rotation in camera-relative space
+		-- Create a CFrame pointing in the base direction, then rotate it
+		local baseCFrame = CFrame.lookAt(Vector3.zero, baseLookVector)
+		local spreadCFrame = baseCFrame * CFrame.Angles(randomY, randomX, 0)
+		local finalDirection = spreadCFrame.LookVector * maxRange
 
 		-- Perform raycast for this pellet
 		local result = workspace:Raycast(origin, finalDirection, params)
-		table.insert(results, result)
+		table.insert(results, {
+			Result = result,
+			Direction = finalDirection
+		})
 	end
 
 	return results
