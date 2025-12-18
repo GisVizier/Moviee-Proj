@@ -266,10 +266,13 @@ function Attack.Execute(weaponInstance)
 			if isHitboxHit then
 				-- We hit a player's hitbox - add damage info
 				hitInfo.IsHeadshot = HitscanSystem:IsHeadshot(raycastResult.Instance)
-				hitInfo.TargetPlayer = HitscanSystem:GetPlayerFromHit(raycastResult.Instance)
+				local targetPlayer = HitscanSystem:GetPlayerFromHit(raycastResult.Instance)
+				-- IMPORTANT: Send UserId, not Player object (Player objects don't serialize over RemoteEvents)
+				hitInfo.TargetUserId = targetPlayer and targetPlayer.UserId or nil
 
 				print("[Shotgun] Pellet", pelletIndex, "HIT PLAYER!", {
-					Player = hitInfo.TargetPlayer and hitInfo.TargetPlayer.Name or "Unknown",
+					Player = targetPlayer and targetPlayer.Name or "Unknown",
+					UserId = hitInfo.TargetUserId,
 					Part = raycastResult.Instance.Name,
 					Distance = raycastResult.Distance,
 					Headshot = hitInfo.IsHeadshot,
