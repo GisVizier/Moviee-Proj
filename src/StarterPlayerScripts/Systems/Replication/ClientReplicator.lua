@@ -164,6 +164,60 @@ function ClientReplicator:SyncRigHumanoidRootPart()
 		return
 	end
 
+	-- CRITICAL: Skip Rig sync if ragdoll is active
+	-- This allows the ragdoll physics to take over without BulkMoveTo overriding positions
+	local isRagdolled = self.Character:GetAttribute("RagdollActive")
+	if isRagdolled then
+		-- Still sync Humanoid parts for voice chat, but skip Rig
+		local parts = {}
+		local cframes = {}
+		local rootCFrame = self.PrimaryPart.CFrame
+
+		-- Collect Humanoid parts (now direct children of character)
+		local humanoidRootPart = self.Character:FindFirstChild("HumanoidRootPart")
+		local humanoidHead = CharacterLocations:GetHumanoidHead(self.Character)
+
+		if humanoidRootPart then
+			if not humanoidRootPart.Massless then
+				humanoidRootPart.Massless = true
+			end
+			if not humanoidRootPart.Anchored then
+				humanoidRootPart.Anchored = true
+			end
+
+			table.insert(parts, humanoidRootPart)
+			table.insert(cframes, rootCFrame * self.HumanoidOffset)
+		end
+
+		if humanoidHead then
+			if not humanoidHead.Massless then
+				humanoidHead.Massless = true
+			end
+			if not humanoidHead.Anchored then
+				humanoidHead.Anchored = true
+			end
+
+			-- Calculate Head offset from template
+			local characterTemplate = ReplicatedStorage:FindFirstChild("CharacterTemplate")
+			local templateRoot = characterTemplate and characterTemplate:FindFirstChild("Root")
+			local templateHead = characterTemplate and characterTemplate:FindFirstChild("Head")
+			local headOffset = self.HumanoidOffset -- Default offset
+
+			if templateRoot and templateHead then
+				headOffset = templateRoot.CFrame:Inverse() * templateHead.CFrame
+			end
+
+			table.insert(parts, humanoidHead)
+			table.insert(cframes, rootCFrame * headOffset)
+		end
+
+		if #parts > 0 then
+			workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+		end
+
+		return -- Skip Rig sync
+	end
+
 	local parts = {}
 	local cframes = {}
 	local rootCFrame = self.PrimaryPart.CFrame

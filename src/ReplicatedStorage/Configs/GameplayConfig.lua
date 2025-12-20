@@ -120,6 +120,54 @@ GameplayConfig.Character = {
 			Smoothness = 12, -- Airborne rotation smoothness (slightly snappier than grounded)
 		},
 	},
+
+	-- Ragdoll system (visual R6 rig physics)
+	Ragdoll = {
+		-- Physics properties
+		Physics = {
+			Density = 0.7, -- Limb physics density
+			Friction = 0.5, -- Surface friction for ragdoll parts
+			Elasticity = 0, -- Bounciness (0 = no bounce)
+			HeadDensity = 0.7, -- Head uses lighter physics for more natural movement
+			HeadFriction = 0.3, -- Lower friction for head to reduce stiffness
+		},
+
+		-- Joint angle limits (in degrees)
+		JointLimits = {
+			Neck = {
+				UpperAngle = 45, -- Max cone angle for head rotation
+				TwistLowerAngle = -60, -- Left/right twist limits
+				TwistUpperAngle = 60,
+				MaxFrictionTorque = 10, -- Resistance to rotation (higher = stiffer neck)
+			},
+			Shoulder = {
+				UpperAngle = 90,
+				TwistLowerAngle = -75,
+				TwistUpperAngle = 75,
+				MaxFrictionTorque = 5,
+			},
+			Hip = {
+				UpperAngle = 90,
+				TwistLowerAngle = -45,
+				TwistUpperAngle = 45,
+				MaxFrictionTorque = 5,
+			},
+			RootJoint = {
+				UpperAngle = 30,
+				TwistLowerAngle = -45,
+				TwistUpperAngle = 45,
+				MaxFrictionTorque = 15, -- Stiffer spine
+			},
+		},
+
+		-- Automatic ragdoll triggers (for future implementation)
+		AutoRagdoll = {
+			OnDeath = false, -- Ragdoll on death (set to true when ready)
+			OnExplosion = false, -- Ragdoll when hit by explosions
+			OnHighVelocity = false, -- Ragdoll when hit with high force
+			VelocityThreshold = 100, -- Minimum velocity to trigger auto-ragdoll (studs/s)
+		},
+	},
 }
 
 -- =============================================================================
