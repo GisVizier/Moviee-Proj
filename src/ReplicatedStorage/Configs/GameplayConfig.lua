@@ -1,99 +1,102 @@
 local GameplayConfig = {}
 
--- =============================================================================
+-- ============================================================================
 -- COOLDOWNS
--- =============================================================================
-
+-- ============================================================================
 GameplayConfig.Cooldowns = {
-	Crouch = 0.15,
-	Jump = 0.25,
-	Slide = 0.85,
+	Crouch = 0.1,  -- Delay between crouch toggles
+	Jump = 0.12,   -- Delay between jumps
+	Slide = 0.55,  -- Delay between slides
+
+	WorldGravity = 196.2, -- Roblox default gravity (studs/s²)
 }
 
--- =============================================================================
+-- ============================================================================
 -- CHARACTER MOVEMENT & PHYSICS
--- =============================================================================
-
+-- ============================================================================
 GameplayConfig.Character = {
+
 	-- Basic movement speeds
-	SprintSpeed = 28, -- Sprint speed (current walk speed)
-	WalkSpeed = 15, -- Walk speed (75% of sprint, between crouch and sprint)
-	JumpPower = 40.7,
+	SprintSpeed = 28,  -- Sprinting speed
+	WalkSpeed = 16,    -- Walk speed
+	JumpPower = 40,    -- Standard jump velocity
 
 	-- Sprint settings
-	AutoSprint = false, -- Auto-sprint when moving (PC/Controller). Mobile always auto-sprints.
+	AutoSprint = false, -- Auto sprinting toggle (only mobile always auto-sprints)
 
-	-- Coyote time (grace period for jumping after leaving ground)
-	CoyoteTime = 0.35, -- Seconds player can jump after leaving ground
+	-- Coyote time (late jumps allowed after stepping off ledge)
+	CoyoteTime = 0.12,
 
 	-- Wall jump settings
 	WallJump = {
-		Enabled = true, -- Enable/disable wall jumping
-		VerticalBoost = 40.95, -- Vertical velocity applied on wall jump (studs/s)
-		HorizontalBoost = 15, -- Horizontal velocity in camera direction (studs/s)
-		WallPushForce = 40, -- How much to push away from the wall (studs/s)
+		Enabled = true,             -- Enable/disable wall jumping
+		VerticalBoost = 48,         -- Velocity added upward
+		HorizontalBoost = 18,       -- Velocity added outward/forward
+		WallPushForce = 28,         -- Push force away from wall
 
-		WallDetectionDistance = 5, -- How far to raycast for walls (studs) - increased for better detection
-		MinWallAngle = 60, -- Minimum degrees from vertical to be considered a wall - lowered to allow more surfaces
-		RequireAirborne = true, -- Require player to be airborne (not grounded)
-		RequireSprinting = true, -- Require player to be sprinting to wall jump
-		ExcludeDuringSlide = true, -- Prevent wall jumping during slide state
-		MaxCharges = 3, -- Number of wall jumps allowed before landing resets charges
+		WallDetectionDistance = 3.5, -- Raycast range to detect walls (studs)
+		MinWallAngle = 55,           -- Min angle relative to vertical to count as wall
+		RequireAirborne = true,      -- Must be off the ground to wall jump
+		RequireSprinting = true,     -- Must be sprinting to wall jump
+		ExcludeDuringSlide = true,   -- Prevent wall jump while sliding
+		MaxCharges = 2,              -- Max consecutive wall jumps before landing
 	},
 
 	-- Movement physics
-	MovementForce = 455.7, -- How fast character accelerates - higher = more responsive
-	FrictionMultiplier = 0.67, -- How fast momentum decays when no input (lower = more momentum retention)
-	AirControlMultiplier = 0.085,
+	MovementForce = 370,          -- Acceleration responsiveness
+	FrictionMultiplier = 0.78,    -- Ground friction when not inputting movement
+	AirControlMultiplier = 0.25,  -- How strong steering is while airborne
 	
-	AirResistance = 0.75, -- Proportional air resistance for sliding when airborne (percentage velocity loss per second)
-	AirborneSlideDownforce = 225, -- Constant downward force applied when airborne during slide (studs/s²)
+	AirResistance = 0.6,          -- Air drag (percentage velocity loss)
+	AirborneSlideDownforce = 140, -- Down force when sliding in air
 
-	-- Fall speed control (air resistance when falling)
+	-- Fall speed control
 	FallSpeed = {
-		Enabled = true, -- Enable/disable slower falling
-		MaxFallSpeed = 1.08, -- Maximum falling speed (studs/s) - Roblox gravity is ~196.2 studs/s²
-		DragMultiplier = 0.015, -- Air resistance strength (higher = more drag, slower falling)
+		Enabled = true,          -- Enable controlled fall limiting
+		MaxFallSpeed = 25,       -- Terminal downward velocity
+		DragMultiplier = 105.25, -- Fall drag strength
+		AscentDrag = 0.75,       -- Drag against upward velocity
+
+		HangTimeThreshold = 6.7, -- When upward hang begins (velocity threshold)
+		HangTimeDrag = 0.3,      -- Drag applied during hang
 	},
 
-	-- Ground detection raycast settings - tweak if characters float or sink
+	-- Ground detection raycast
 	GroundRayOffset = 0.25,
-	GroundRayDistance = 0.65,
+	GroundRayDistance = 0.6,
 
-	-- Slope restrictions
-	MaxWalkableSlopeAngle = 45, -- Maximum slope angle in degrees that can be walked on
+	-- Max walkable slope degrees
+	MaxWalkableSlopeAngle = 48,
 
-	-- Standing friction (prevents sliding when idle)
+	-- Standing friction
 	StandingFriction = {
-		IdleFriction = 0.5, -- Friction applied when standing still on flat ground
-		MinSlopeAngle = 1, -- Minimum slope angle (degrees) to apply slope friction
-		SlopeFriction = 1, -- Friction applied to character parts when standing on a slope
+		IdleFriction = 0.65,     -- Ground friction when idle
+		MinSlopeAngle = 1,       -- Min slope to apply slope friction
+		SlopeFriction = 1.1,     -- Friction applied when standing on slope
 	},
 
-	-- Crouch settings
+	-- Crouching stats
 	CrouchHeightReduction = 2,
-	CrouchSpeed = 6.7, -- Crouch speed (50% of WalkSpeed)
+	CrouchSpeed = 8,
 
-	-- Directional walk/sprint/crouch animation zones (in degrees from camera direction)
+	-- Directional animations (camera relative)
 	DirectionalAnimations = {
-		ForwardAngle = 60, -- 0° to 60°: Forward walk/crouch
-		LateralStartAngle = 60, -- 60° to 120°: Right lateral walk/crouch
+		ForwardAngle = 60,
+		LateralStartAngle = 60,
 		LateralEndAngle = 120,
-		BackwardStartAngle = 120, -- 120° to 240°: Backward walk/crouch
+		BackwardStartAngle = 120,
 		BackwardEndAngle = 240,
-		-- 240° to 300°: Left lateral walk/crouch (mirrors right)
-		-- 300° to 360°: Forward walk/crouch (wraps around)
 	},
 
-	-- Voice chat / Bubble chat humanoid positioning
-	HeadOffset = Vector3.new(0, 2, 0), -- Offset for minimal Head part from Root
+	-- VC / bubble chat head alignment
+	HeadOffset = Vector3.new(0, 2, 0),
 
-	-- Visibility settings
+	-- First-person part hiding
 	HideFromLocalPlayer = true,
 	PartsToHide = { "Body", "Feet", "Head", "Root", "CrouchBody", "CrouchHead" },
-	ShowRigForTesting = true, -- Set to true to show ONLY limbs (arms, legs) for testing animations. Head and torso stay hidden.
+	ShowRigForTesting = true,
 
-	-- Physics properties applied to all character parts
+	-- Physical property overrides applied to character rig
 	CustomPhysicalProperties = {
 		Density = 0.7,
 		Elasticity = 0,
@@ -102,22 +105,21 @@ GameplayConfig.Character = {
 		FrictionWeight = 100,
 	},
 
-	-- Death detection
-	DeathYThreshold = -100, -- Y position below which character dies (falling off map)
+	-- Kill floor Y threshold
+	DeathYThreshold = -100,
 
-	-- Rig rotation on slopes (visual tilt during slides)
+	-- Rig tilt and rotation for slopes
 	RigRotation = {
-		Enabled = true, -- Enable/disable rig rotation on slopes
-		MaxTiltAngle = 60, -- Maximum degrees to tilt the rig forward/backward
-		Smoothness = 45, -- Higher = smoother transitions (lerp alpha multiplier)
-		MinSlopeForRotation = 3, -- Minimum slope angle (degrees) to start rotating rig
+		Enabled = true,
+		MaxTiltAngle = 55, -- Max tilt degrees on slopes
+		Smoothness = 38,   -- Lerp smoothing strength
+		MinSlopeForRotation = 3,
 
-		-- Airborne rotation (when not grounded during slides)
 		Airborne = {
-			Enabled = true, -- Enable/disable airborne tilt
-			MaxTiltAngle = 20, -- Maximum tilt when ascending/descending
-			MinVerticalVelocity = 5, -- Minimum Y velocity (studs/s) to start tilting
-			Smoothness = 12, -- Airborne rotation smoothness (slightly snappier than grounded)
+			Enabled = true,
+			MaxTiltAngle = 18,
+			MinVerticalVelocity = 6, -- Min velocity before tilting
+			Smoothness = 10,
 		},
 	},
 
@@ -170,95 +172,89 @@ GameplayConfig.Character = {
 	},
 }
 
--- =============================================================================
+-- ============================================================================
 -- SLIDING SYSTEM
--- =============================================================================
-
+-- ============================================================================
 GameplayConfig.Sliding = {
+
 	-- Slide physics
-	InitialVelocity = 45, -- Starting speed (increased from 40 for more impactful slide start)
-	MinVelocity = 20, -- Stop when this slow
-	MaxVelocity = 75, -- Max speed (reduced from 125)
-	FrictionRate = 0.815, -- Friction (multiplier reduction per second, increased from 0.6 for faster slowdown)
+	InitialVelocity = 36,
+	MinVelocity = 14,
+	MaxVelocity = 58,
+	FrictionRate = 0.92, -- Rate applied over time
 
-	-- Slope physics
+	-- Slope math
 	SpeedChangeRates = {
-		Forward = 0.45, -- Flat ground deceleration (increased from 0.3 for faster slowdown on flat)
-		Upward = 0.5, -- Going uphill (scaled by slope steepness)
-		Downward = 2.5, -- Going downhill acceleration (increased from 1.8 for faster downhill gain)
-		CrossSlope = 0.45, -- Going across slope
+		Forward = 0.21,  -- Flat ground deceleration
+		Upward = 0.7,    -- Uphill deceleration scaling
+		Downward = 1.8,  -- Downhill acceleration scaling
+		CrossSlope = 0.55,
 	},
 
-	SlopeThreshold = 0.02, -- Minimum angle to detect as slope
+	SlopeThreshold = 0.02,
 	SlopeSteepnessScaling = {
-		Uphill = 25, -- Uphill steepness scaling (lower = more aggressive)
-		Downhill = 7.5, -- Downhill steepness scaling (reduced from 20 for more aggressive downhill acceleration)
+		Uphill = 20,
+		Downhill = 12,
 	},
 
-	-- Ground & wall detection
-	GroundCheckDistance = 10, -- Raycast distance for ground detection
-	GroundCheckOffset = 0.5, -- Raycast offset from character position
+	-- Ground checks
+	GroundCheckDistance = 10,
+	GroundCheckOffset = 0.5,
+
 	WallDetection = {
-		RayDistance = 2, -- How far ahead in slide direction to detect walls
-		MinWallAngle = 65, -- Minimum degrees from vertical to consider a wall
-		MaxSlidingAngle = 70, -- Maximum angle away from wall you can slide (0-90°, LOWER = stricter, HIGHER = more lenient)
+		RayDistance = 2.2,
+		MinWallAngle = 60,
+		MaxSlidingAngle = 60,
 	},
 
-	-- Directional slide animation zones (in degrees from camera direction)
+	-- Directional slide animations
 	DirectionalAnimations = {
-		ForwardAngle = 60, -- 0° to 60°: Forward slide
-		LateralStartAngle = 60, -- 60° to 120°: Right lateral slide
+		ForwardAngle = 60,
+		LateralStartAngle = 60,
 		LateralEndAngle = 120,
-		BackwardStartAngle = 120, -- 120° to 240°: Backward slide (face camera)
+		BackwardStartAngle = 120,
 		BackwardEndAngle = 240,
-		-- 240° to 300°: Left lateral slide (mirrors right)
-		-- 300° to 360°: Forward slide (wraps around)
 	},
 
-	-- Landing boost
+	-- Landing boost modifiers
 	LandingBoost = {
-		MinAirTime = 0.4, -- Minimum seconds airborne to get boost
-		MinFallDistance = 15, -- Minimum studs fallen to get boost
-		BoostMultiplier = 1.01, -- Velocity boost = fall_distance * this (reduced from 0.65)
-		MaxBoost = 50, -- Maximum boost velocity (reduced from 100)
-		RayDistance = 3, -- Ray distance for landing detection
-		RayOffset = 0.5, -- Ray offset from character position
-		SlopeBoostMultiplier = 1.0, -- Full boost when landing on slopes
-		FlatBoostMultiplier = 0.75, -- Reduced boost when landing on flat ground
-		SlopeThreshold = 5, -- Minimum slope angle in degrees to count as "slope" vs "flat"
+		MinAirTime = 0.3,
+		MinFallDistance = 10,
+		BoostMultiplier = 0.7,
+		MaxBoost = 35,
+		RayDistance = 3,
+		RayOffset = 0.5,
+		SlopeBoostMultiplier = 1.0,
+		FlatBoostMultiplier = 0.5,
+		SlopeThreshold = 5,
 	},
 
-	-- Momentum preservation when starting a slide
-	StartMomentumPreservation = 0.45, -- How much existing horizontal momentum to preserve when entering slide (reduced from 0.2 for slower starts)
+	StartMomentumPreservation = 1.5, -- Maintain speed when entering slide
 
-	-- Slide buffering (allows buffering slide input during jump)
-	SlideBuffer = {
-		-- Immediate buffering with efficient cooldown bypass system
-	},
+	SlideBuffer = {}, -- Stores buffered slide input state
 
 	-- Jump cancel system
 	JumpCancel = {
 		Enabled = true,
-		JumpHeight = 40.95, -- Jump power when canceling slide (matches normal jump)
-		MinHorizontalPower = 25.7, -- Minimum horizontal power (when sliding slowly)
-		MaxHorizontalPower = 45.7, -- Maximum horizontal power (reduced from 120 for less aggressive jumps)
+		JumpHeight = 35,
+		MinHorizontalPower = 14,
+		MaxHorizontalPower = 26,
 
-		VelocityScaling = 0.005, -- Multiplier for current slide velocity (reduced from 0.75)
-		MomentumPreservation = 0.5, -- How much existing horizontal momentum to preserve (reduced from 0.4)
-		CoyoteTime = 0.135, -- Grace period after slide stops to still allow jump cancel
+		VelocityScaling = 0.35,
+		MomentumPreservation = 0.5,
+		CoyoteTime = 0.1,
 
-		-- Uphill boost settings (activates when jump canceling while sliding uphill)
+		-- Boost while jumping uphill
 		UphillBoost = {
 			Enabled = true,
-			SlopeThreshold = 0.45, -- Match sliding system's slope detection (same as line 133)
-			MinVerticalBoost = 40.7, -- Vertical boost on gentle uphill slopes (~5-15 degrees)
-			MaxVerticalBoost = 60, -- Vertical boost on steep ramps (~30-45 degrees)
-			MaxSlopeAngle = 60, -- Maximum slope angle for boost calculation (matches MaxWalkableSlopeAngle)
-
-			ScalingExponent = 2, -- Curve shape: 1 = linear, 2 = quadratic (less boost on gentle slopes), 3 = cubic (even less)
-			HorizontalVelocityScale = 0.4, -- Percentage of current slide velocity to preserve (80%)
-			MinHorizontalVelocity = 5, -- Minimum horizontal boost velocity (studs/s)
-			MinUphillAlignment = -0.7, -- Minimum alignment with uphill direction to get boost (-1 = directly uphill, 0 = perpendicular, 1 = downhill)
+			SlopeThreshold = 0.25,
+			MinVerticalBoost = 58,
+			MaxVerticalBoost = 82,
+			MaxSlopeAngle = 50,
+			ScalingExponent = 1.2,
+			HorizontalVelocityScale = 0.25,
+			MinHorizontalVelocity = 5,
+			MinUphillAlignment = -0.4,
 		},
 	},
 }
