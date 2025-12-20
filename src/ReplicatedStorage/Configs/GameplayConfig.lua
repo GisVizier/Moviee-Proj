@@ -169,6 +169,12 @@ GameplayConfig.Character = {
 			OnHighVelocity = false, -- Ragdoll when hit with high force
 			VelocityThreshold = 100, -- Minimum velocity to trigger auto-ragdoll (studs/s)
 		},
+
+		-- Dead ragdoll cleanup
+		DeadRagdoll = {
+			FadeTime = 5, -- Time in seconds before dead ragdoll fades away
+			FadeDuration = 0.3, -- How long the fade transition takes (instant if 0)
+		},
 	},
 }
 

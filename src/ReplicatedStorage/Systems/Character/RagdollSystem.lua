@@ -22,6 +22,7 @@ local RagdollSystem = {}
 
 -- Services
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 -- Modules
 local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
@@ -31,6 +32,7 @@ local LogService = require(Locations.Modules.Systems.Core.LogService)
 
 -- State tracking
 local RagdollState = {}
+local FadeTimers = {} -- Track fade timers for cleanup
 
 -- Constants
 local R6_MOTOR_NAMES = {
@@ -175,6 +177,64 @@ local function resetPhysics(rig)
 	end)
 end
 
+local function fadeOutDeadRagdoll(rig, rigName)
+	-- Get fade config
+	local fadeTime = Config.Gameplay.Character.Ragdoll.DeadRagdoll.FadeTime
+	local fadeDuration = Config.Gameplay.Character.Ragdoll.DeadRagdoll.FadeDuration
+
+	-- Wait before fading
+	task.wait(fadeTime)
+
+	-- Check if rig still exists
+	if not rig or not rig.Parent then
+		FadeTimers[rig] = nil
+		return
+	end
+
+	LogService:Debug("RAGDOLL", "Starting fade-out for dead ragdoll", {
+		RigName = rigName,
+		FadeDuration = fadeDuration
+	})
+
+	if fadeDuration > 0 then
+		-- Smooth fade using TweenService
+		local tweenInfo = TweenInfo.new(fadeDuration, Enum.EasingStyle.Linear)
+		local tweens = {}
+
+		-- Fade all rig parts (iterate directly over rig children)
+		for _, child in pairs(rig:GetDescendants()) do
+			if child:IsA("BasePart") then
+				local tween = TweenService:Create(child, tweenInfo, {
+					Transparency = 1
+				})
+				table.insert(tweens, tween)
+				tween:Play()
+			end
+		end
+
+		-- Wait for fade to complete
+		task.wait(fadeDuration)
+	else
+		-- Instant fade (set transparency directly)
+		for _, child in pairs(rig:GetDescendants()) do
+			if child:IsA("BasePart") then
+				child.Transparency = 1
+			end
+		end
+	end
+
+	-- Destroy the rig after fade
+	if rig and rig.Parent then
+		rig:Destroy()
+		LogService:Info("RAGDOLL", "Dead ragdoll destroyed after fade", {
+			RigName = rigName
+		})
+	end
+
+	-- Clean up timer reference
+	FadeTimers[rig] = nil
+end
+
 -- Main API Functions
 
 function RagdollSystem:RagdollCharacter(character, options)
@@ -297,6 +357,24 @@ function RagdollSystem:RagdollCharacter(character, options)
 		StartTime = tick(),
 	}
 
+	-- Start fade timer for dead ragdolls (if this is a death ragdoll)
+	if options.IsDeath then
+		-- Cancel any existing fade timer for this rig
+		if FadeTimers[rig] then
+			task.cancel(FadeTimers[rig])
+		end
+
+		-- Start new fade timer in a separate thread (use rig as key, not character)
+		FadeTimers[rig] = task.spawn(function()
+			fadeOutDeadRagdoll(rig, rig.Name)
+		end)
+
+		LogService:Info("RAGDOLL", "Death ragdoll created with fade timer", {
+			RigName = rig.Name,
+			FadeTime = Config.Gameplay.Character.Ragdoll.DeadRagdoll.FadeTime,
+		})
+	end
+
 	LogService:Info("RAGDOLL", "Character ragdolled", {
 		CharacterName = character.Name,
 		MotorCount = #motorStates,
@@ -392,6 +470,13 @@ function RagdollSystem:GetRagdollDuration(character)
 end
 
 function RagdollSystem:Cleanup(character)
+	-- Get rig to cancel its fade timer
+	local rig = CharacterLocations:GetRig(character)
+	if rig and FadeTimers[rig] then
+		task.cancel(FadeTimers[rig])
+		FadeTimers[rig] = nil
+	end
+
 	if RagdollState[character] then
 		self:UnragdollCharacter(character)
 	end

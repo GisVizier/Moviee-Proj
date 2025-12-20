@@ -92,6 +92,7 @@ function RagdollController:EnableRagdoll()
 
 	local success = RagdollSystem:RagdollCharacter(Character, {
 		Velocity = velocity,
+		IsDeath = true, -- Mark as death ragdoll for automatic fade-out
 	})
 
 	if success then
