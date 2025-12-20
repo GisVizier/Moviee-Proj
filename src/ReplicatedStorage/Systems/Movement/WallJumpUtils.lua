@@ -187,19 +187,28 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles, char
 
 	print("[WALL_JUMP] ✓ WALL JUMP EXECUTED! Charges remaining:", self.RemainingCharges, "NewVelocity:", newVelocity, "Wall:", wallData.Part.Name)
 
-	-- Trigger wall boost animation (directional based on player input)
+	-- Trigger wall boost animation (directional based on wall jump direction)
 	local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
 	local animationController = ServiceRegistry:GetController("AnimationController")
 	if animationController and animationController.TriggerWallBoostAnimation then
-		-- Get movement input direction from character controller (just like walking animations)
-		local movementDirection
-		if characterController and characterController.CalculateMovementDirection then
-			movementDirection = characterController:CalculateMovementDirection()
+		-- Calculate lateral direction of the wall jump (left or right relative to camera)
+		-- wallNormal points away from wall, horizontalDirection is camera forward
+		-- Cross product tells us if we're jumping left or right
+		local crossProduct = horizontalDirection:Cross(wallNormal)
+		local jumpDirection = crossProduct.Y -- Positive = jumping right, Negative = jumping left
+
+		-- Determine animation based on jump direction
+		local animationName
+		if jumpDirection > 0 then
+			animationName = "WallBoostRight"
+		else
+			animationName = "WallBoostLeft"
 		end
 
-		-- Trigger directional wall boost animation
-		-- Uses camera direction and movement input (not velocity)
-		animationController:TriggerWallBoostAnimation(horizontalDirection, movementDirection)
+		-- Play the directional animation directly
+		animationController:PlayAirborneAnimation(animationName)
+
+		print("[WALL_JUMP] Animation:", animationName, "JumpDirection:", jumpDirection, "CrossProduct:", crossProduct)
 	end
 
 	if TestMode.Logging.LogSlidingSystem then
