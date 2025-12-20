@@ -220,11 +220,26 @@ function CharacterLocations:ForEachColliderPart(character, callback)
 end
 
 -- Rig part accessor functions
+-- NEW: Rigs are now stored in workspace.Rigs instead of being parented to the character
+-- This allows rigs to persist after death/respawn for ragdoll effects
 function CharacterLocations:GetRig(character)
 	if not character or not character.Parent then
 		return nil
 	end
-	return character:FindFirstChild("Rig")
+
+	-- First check if rig is still directly in character (legacy support)
+	local rigInCharacter = character:FindFirstChild("Rig")
+	if rigInCharacter then
+		return rigInCharacter
+	end
+
+	-- NEW: Use RigManager to find the active rig for this character
+	-- Load RigManager dynamically to avoid circular dependencies
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
+	local RigManager = require(Locations.Modules.Systems.Character.RigManager)
+
+	return RigManager:GetRigFromCharacter(character)
 end
 
 function CharacterLocations:GetRigHumanoidRootPart(character)
@@ -255,7 +270,8 @@ function CharacterLocations:ForEachRigPart(character, callback)
 		return
 	end
 
-	local rig = character:FindFirstChild("Rig")
+	-- Use GetRig to support both legacy (in character) and new (in workspace.Rigs) locations
+	local rig = self:GetRig(character)
 	if not rig then
 		return
 	end

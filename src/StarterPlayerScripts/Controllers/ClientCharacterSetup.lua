@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 -- Modules
 local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
 local CrouchUtils = require(Locations.Modules.Systems.Character.CrouchUtils)
+local RigManager = require(Locations.Modules.Systems.Character.RigManager)
 local Log = require(Locations.Modules.Systems.Core.LogService)
 
 local LocalPlayer = Players.LocalPlayer
@@ -46,9 +47,21 @@ function ClientCharacterSetup:SetupVisualCharacter(serverCharacter)
 		return false
 	end
 
-	if serverCharacter:FindFirstChild("Rig") then
-		Log:Debug("CLIENT_CHAR_SETUP", "Rig already exists - skipping duplicate setup", {
+	-- NEW: Check workspace.Rigs for existing rig
+	RigManager:Init()
+	local player = Players:GetPlayerFromCharacter(serverCharacter)
+	if not player then
+		Log:Error("CLIENT_CHAR_SETUP", "Cannot find player from character", {
 			Character = serverCharacter.Name,
+		})
+		return false
+	end
+
+	local existingRig = RigManager:GetActiveRig(player)
+	if existingRig then
+		Log:Debug("CLIENT_CHAR_SETUP", "Rig already exists in RigContainer - skipping duplicate setup", {
+			Character = serverCharacter.Name,
+			RigName = existingRig.Name,
 		})
 		return true
 	end
@@ -83,15 +96,14 @@ function ClientCharacterSetup:SetupVisualCharacter(serverCharacter)
 		return false
 	end
 
-	local templateRig = characterTemplate:FindFirstChild("Rig")
-	if not templateRig then
-		Log:Error("CLIENT_CHAR_SETUP", "Rig not found in template")
+	-- NEW: Create Rig in workspace.Rigs using RigManager
+	-- This allows rigs to persist after death/respawn for ragdoll effects
+	local rig = RigManager:CreateRig(player, serverCharacter)
+	if not rig then
+		Log:Error("CLIENT_CHAR_SETUP", "Failed to create rig in RigContainer")
 		CharactersBeingSetup[serverCharacter] = nil -- Clear tracking on failure
 		return false
 	end
-
-	-- Clone Rig for visual representation
-	local rig = templateRig:Clone()
 
 	-- Clone Hitbox for hit detection (if it exists in template)
 	local hitbox = nil
@@ -103,8 +115,7 @@ function ClientCharacterSetup:SetupVisualCharacter(serverCharacter)
 		})
 	end
 
-	-- Get player for avatar application
-	local player = game.Players:GetPlayerFromCharacter(serverCharacter)
+	-- Apply avatar to the rig
 	if player then
 		local humanoid = rig:FindFirstChildOfClass("Humanoid")
 		if humanoid then
@@ -153,6 +164,7 @@ function ClientCharacterSetup:SetupVisualCharacter(serverCharacter)
 	end
 
 	-- Position Rig at server character's position with proper offset
+	-- NEW: Rig is already parented to workspace.Rigs by RigManager
 	local targetCFrame = serverCharacter.PrimaryPart.CFrame * rigOffset
 	for _, part in pairs(rig:GetDescendants()) do
 		if part:IsA("BasePart") then
@@ -198,8 +210,7 @@ function ClientCharacterSetup:SetupVisualCharacter(serverCharacter)
 		end
 	end)
 
-	-- Parent Rig to character
-	rig.Parent = serverCharacter
+	-- NEW: Rig is already parented to workspace.Rigs by RigManager - no need to parent it
 
 	-- Parent Hitbox to character (if it was cloned)
 	if hitbox then
@@ -258,14 +269,21 @@ function ClientCharacterSetup:CleanupVisualParts(character)
 	-- Clear tracking flag in case cleanup happens during setup
 	CharactersBeingSetup[character] = nil
 
-	-- Cleanup Rig if it exists (for other players)
-	local rig = character:FindFirstChild("Rig")
-	if rig then
-		rig:Destroy()
-		Log:Debug("CLIENT_CHAR_SETUP", "Cleaned up Rig", { Character = character.Name })
+	-- NEW: Mark rig as dead so it can persist for ragdoll
+	local player = Players:GetPlayerFromCharacter(character)
+	if player then
+		local rig = RigManager:GetActiveRig(player)
+		if rig then
+			RigManager:MarkRigAsDead(rig)
+			-- Cleanup old dead rigs (keep only 3 most recent)
+			RigManager:CleanupDeadRigs(player, 3)
+		end
 	end
 
-	-- Also cleanup crouch state
+	-- NEW: Rig is no longer destroyed - it persists in workspace.Rigs as a dead rig
+	-- The RigManager handles cleanup based on max dead rig limit
+
+	-- Cleanup crouch state
 	CrouchUtils:CleanupWelds(character)
 end
 

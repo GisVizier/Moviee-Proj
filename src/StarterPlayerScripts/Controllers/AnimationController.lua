@@ -13,6 +13,7 @@ local Config = require(Locations.Modules.Config)
 local TestMode = require(Locations.Modules.TestMode)
 local MovementStateManager = require(Locations.Modules.Systems.Movement.MovementStateManager)
 local SlidingSystem = require(Locations.Modules.Systems.Movement.SlidingSystem)
+local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
 local Log = require(Locations.Modules.Systems.Core.LogService)
 local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
 local WalkDirectionDetector = require(Locations.Modules.Utils.WalkDirectionDetector)
@@ -97,10 +98,21 @@ end
 function AnimationController:OnLocalCharacterSpawned(character)
 	self.LocalCharacter = character
 
-	-- Wait for Rig to be replicated from server
-	local rig = character:WaitForChild("Rig", 10)
+	-- NEW: Rig is now in workspace.Rigs - wait for it to be created by RigManager
+	-- Poll for the rig since it's created asynchronously
+	local rig = nil
+	local maxWaitTime = 10
+	local startTime = tick()
+
+	while not rig and (tick() - startTime) < maxWaitTime do
+		rig = CharacterLocations:GetRig(character)
+		if not rig then
+			task.wait(0.1)
+		end
+	end
+
 	if not rig then
-		Log:Error("ANIMATION_CLIENT", "Rig not found in local character")
+		Log:Error("ANIMATION_CLIENT", "Rig not found for local character after waiting")
 		return
 	end
 

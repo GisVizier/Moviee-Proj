@@ -194,6 +194,7 @@ Locations.Modules = {
 			CrouchUtils = characterSystemsFolder.CrouchUtils,
 			RigRotationUtils = characterSystemsFolder.RigRotationUtils,
 			RagdollSystem = characterSystemsFolder.RagdollSystem,
+			RigManager = characterSystemsFolder.RigManager,
 		} or {},
 		Core = coreSystemsFolder and {
 			LogService = coreSystemsFolder.LogService,

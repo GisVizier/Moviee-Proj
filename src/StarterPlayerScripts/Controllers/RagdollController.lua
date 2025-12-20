@@ -18,6 +18,8 @@ local UserInputService = game:GetService("UserInputService")
 -- Modules
 local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
 local RagdollSystem = require(Locations.Modules.Systems.Character.RagdollSystem)
+local RigManager = require(Locations.Modules.Systems.Character.RigManager)
+local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
 
 -- Constants
@@ -31,6 +33,9 @@ local Connection = nil
 function RagdollController:Init()
 	LogService:Info("RAGDOLL", "RagdollController initialized")
 
+	-- Initialize RigManager
+	RigManager:Init()
+
 	-- Connect to character spawning
 	LocalPlayer.CharacterAdded:Connect(function(newCharacter)
 		self:OnCharacterAdded(newCharacter)
@@ -43,6 +48,13 @@ function RagdollController:Init()
 
 	-- Setup input handling
 	self:SetupInput()
+
+	-- Cleanup all rigs when player leaves (optional, keeps game clean)
+	game:GetService("Players").PlayerRemoving:Connect(function(player)
+		if player == LocalPlayer then
+			RigManager:CleanupPlayerRigs(LocalPlayer)
+		end
+	end)
 end
 
 function RagdollController:OnCharacterAdded(newCharacter)
@@ -83,9 +95,10 @@ function RagdollController:ToggleRagdoll()
 		return
 	end
 
-	local rig = Character:FindFirstChild("Rig")
+	-- Get rig from RigContainer
+	local rig = CharacterLocations:GetRig(Character)
 	if not rig then
-		LogService:Warn("RAGDOLL", "No Rig found in character")
+		LogService:Warn("RAGDOLL", "No Rig found for character")
 		return
 	end
 

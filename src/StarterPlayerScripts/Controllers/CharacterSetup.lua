@@ -22,6 +22,7 @@ local MovementStateManager = require(Locations.Modules.Systems.Movement.Movement
 local MovementUtils = require(Locations.Modules.Systems.Movement.MovementUtils)
 local SlidingSystem = require(Locations.Modules.Systems.Movement.SlidingSystem)
 local CrouchUtils = require(Locations.Modules.Systems.Character.CrouchUtils)
+local RigManager = require(Locations.Modules.Systems.Character.RigManager)
 local MovementInputProcessor = require(script.Parent.MovementInputProcessor)
 
 -- Constants
@@ -228,10 +229,11 @@ function CharacterSetup:OnCharacterSpawned(character)
 	-- These are needed for voice chat AND CoreGui healthbar connection
 	-- Destroying and cloning the Humanoid breaks Roblox's CoreGui healthbar tracking
 
-	-- Clone ALL missing parts from template (Root, Collider, Rig that server didn't have)
+	-- Clone ALL missing parts from template (Root, Collider that server didn't have)
+	-- EXCLUDE Rig (will be created in workspace.Rigs by RigManager)
 	-- EXCLUDE Hitbox for local player (only needed for other players' hit detection)
 	-- Also EXCLUDE Humanoid, HumanoidRootPart, Head (keep server's versions for CoreGui)
-	local excludeForLocal = { "Hitbox", "Humanoid", "HumanoidRootPart", "Head" }
+	local excludeForLocal = { "Rig", "Hitbox", "Humanoid", "HumanoidRootPart", "Head" }
 	for _, templatePart in pairs(characterTemplate:GetChildren()) do
 		-- Only clone if this part doesn't exist yet AND it's not excluded
 		local shouldExclude = false
@@ -246,6 +248,15 @@ function CharacterSetup:OnCharacterSpawned(character)
 			local newObject = templatePart:Clone()
 			newObject.Parent = character
 		end
+	end
+
+	-- NEW: Create Rig in workspace.Rigs using RigManager
+	-- This allows the rig to persist after death/respawn for ragdoll effects
+	RigManager:Init()
+	local rig = RigManager:CreateRig(LocalPlayer, character)
+	if not rig then
+		LogService:Error("CHARACTER", "Failed to create rig in RigContainer")
+		return
 	end
 
 	LogService:Debug("CHARACTER", "Character rebuild complete", {
@@ -283,7 +294,7 @@ function CharacterSetup:OnCharacterSpawned(character)
 	end
 
 	-- Configure Rig's Humanoid properties (disable state machine, etc.)
-	local rig = character:FindFirstChild("Rig")
+	-- NEW: Rig is now in workspace.Rigs, get it using CharacterLocations
 	if rig then
 		local rigHumanoid = rig:FindFirstChildOfClass("Humanoid")
 		if rigHumanoid then
@@ -627,6 +638,15 @@ function CharacterSetup:CleanupCharacter()
 	-- Cleanup crouch system
 	if self.CharacterController.Character then
 		CrouchUtils:CleanupWelds(self.CharacterController.Character)
+	end
+
+	-- NEW: Mark rig as dead so it can persist for ragdoll
+	-- This keeps the rig in workspace.Rigs instead of destroying it
+	local rig = CharacterLocations:GetRig(self.CharacterController.Character)
+	if rig then
+		RigManager:MarkRigAsDead(rig)
+		-- Cleanup old dead rigs (keep only 3 most recent)
+		RigManager:CleanupDeadRigs(LocalPlayer, 3)
 	end
 
 	-- Disconnect movement loop if active

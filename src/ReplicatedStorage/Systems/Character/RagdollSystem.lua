@@ -180,10 +180,10 @@ end
 function RagdollSystem:RagdollCharacter(character, options)
 	options = options or {}
 
-	-- Get the visual Rig
-	local rig = character:FindFirstChild("Rig")
+	-- Get the visual Rig (now in workspace.Rigs)
+	local rig = CharacterLocations:GetRig(character)
 	if not rig then
-		LogService:Warn("RAGDOLL", "No Rig found in character", {
+		LogService:Warn("RAGDOLL", "No Rig found for character", {
 			CharacterName = character.Name
 		})
 		return false
@@ -298,7 +298,8 @@ function RagdollSystem:UnragdollCharacter(character)
 		return false
 	end
 
-	local rig = character:FindFirstChild("Rig")
+	-- Get the rig (now in workspace.Rigs)
+	local rig = CharacterLocations:GetRig(character)
 	if not rig then
 		return false
 	end
