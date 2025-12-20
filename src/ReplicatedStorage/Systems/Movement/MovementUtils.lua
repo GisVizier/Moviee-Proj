@@ -321,33 +321,9 @@ function MovementUtils:CalculateMovementForce(
 	end
 
 	local currentHorizontalVel = Vector3.new(currentVelocity.X, 0, currentVelocity.Z)
-	local currentSpeed = currentHorizontalVel.Magnitude
 
-	-- MOMENTUM PRESERVATION: Only cap speed when below target walk speed
-	local desiredVelocity
-	if currentSpeed <= effectiveWalkSpeed then
-		-- Normal walking: target walk speed (or crouch speed)
-		desiredVelocity = inputVector.Unit * effectiveWalkSpeed
-	else
-		-- Preserve momentum: use directional control without speed cap
-		-- Project current momentum onto desired direction
-		local inputDirection = inputVector.Unit
-		local currentDirection = currentHorizontalVel.Unit
-
-		-- Calculate how aligned current momentum is with desired direction
-		local alignment = currentDirection:Dot(inputDirection)
-
-		if alignment > 0.1 then
-			-- Moving roughly in desired direction - preserve speed with gradual decay
-			-- Apply 2% decay per frame to gradually reduce speed back to walk speed
-			local decayedSpeed = math.max(effectiveWalkSpeed, currentSpeed * 0.98)
-			desiredVelocity = inputDirection * decayedSpeed
-		else
-			-- Changing direction significantly - allow some speed reduction for control
-			local preservedSpeed = math.max(effectiveWalkSpeed, currentSpeed * 0.8) -- Keep at least 80% of speed
-			desiredVelocity = inputDirection * preservedSpeed
-		end
-	end
+	-- Always target walk speed (or crouch speed) - no momentum preservation
+	local desiredVelocity = inputVector.Unit * effectiveWalkSpeed
 
 	local velocityDifference = desiredVelocity - currentHorizontalVel
 
