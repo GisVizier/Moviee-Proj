@@ -1,6 +1,6 @@
 # Gun Creation Tool
 
-This directory contains tools for automating gun creation in the StickTag project.
+This directory contains tools for automating gun creation in this project.
 
 ## Auto-Discovery System
 

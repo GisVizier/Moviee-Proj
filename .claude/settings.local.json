@@ -32,7 +32,12 @@
       "Bash(nul)",
       "Bash(tree:*)",
       "Bash(cd:*)",
-      "Bash(lua:*)"
+      "Bash(lua:*)",
+      "Bash(xargs basename:*)",
+      "Bash(for file in CHARACTER_SYSTEM.md NETWORK_REPLICATION.md MOVEMENT_SYSTEMS.md ARCHITECTURE_OVERVIEW.md ANTICHEAT_INTEGRATION.md INPUT_AND_CAMERA.md ANIMATION_AND_RAGDOLL.md)",
+      "Bash(do tail -5 \"$file\")",
+      "Bash(echo:*)",
+      "Bash(done)"
     ],
     "deny": [],
     "ask": []

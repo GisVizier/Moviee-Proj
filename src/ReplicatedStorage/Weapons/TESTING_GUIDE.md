@@ -4,7 +4,7 @@
 
 ### Step 1: Start the Server
 1. Open Roblox Studio
-2. Open your StickTag project
+2. Open your project
 3. Press **F5** to start a local server with 2 players
 
 **What happens**: WeaponHitService should initialize and log:

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-StickTag is a Roblox game project built with Rojo, a tool for syncing Roblox projects from the filesystem. This is a standard Roblox development setup using Lua scripts organized across different Roblox services.
+This is a Roblox FPS hero shooter project built with Rojo, a tool for syncing Roblox projects from the filesystem. This is a standard Roblox development setup using Lua scripts organized across different Roblox services.
 
 ## Development Commands
 
@@ -51,7 +51,7 @@ The project follows Roblox's service-based architecture:
 
 ## Custom Character System
 
-StickTag uses a fully custom character system with no Humanoid dependency:
+This project uses a fully custom character system with no Humanoid dependency:
 
 ### Architecture
 - **Server Initializer** (`ServerScriptService/Initializer.server.lua`) - Disables character auto-loads and starts services

@@ -1,4 +1,8 @@
-# Weapon System - Complete Setup
+# WEAPON SYSTEM SETUP
+
+> **Note:** This document is part of the project documentation suite. For complete project documentation, see [README.md](README.md)
+
+---
 
 ## ✅ Everything is Already Configured!
 

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The hit registration system for StickTag weapons uses **client-side hitscan raycasting with server-side validation**. This approach provides instant feedback to players while maintaining server authority to prevent exploiting.
+The hit registration system uses **client-side hitscan raycasting with server-side validation**. This approach provides instant feedback to players while maintaining server authority to prevent exploiting.
 
 ## Architecture
 

@@ -2,7 +2,7 @@
 
 ## Overview
 
-This is a modular, extensible weapon system for StickTag. The system supports multiple weapon types (Guns, Melee) with individual configurations and action scripts for each weapon.
+This is a modular, extensible weapon system. The system supports multiple weapon types (Guns, Melee) with individual configurations and action scripts for each weapon.
 
 ## Architecture
 
