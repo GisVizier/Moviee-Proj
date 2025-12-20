@@ -14,6 +14,10 @@ ConfigCache.AIR_CONTROL_MULTIPLIER = Config.Gameplay.Character.AirControlMultipl
 ConfigCache.FALL_SPEED_ENABLED = Config.Gameplay.Character.FallSpeed.Enabled
 ConfigCache.MAX_FALL_SPEED = Config.Gameplay.Character.FallSpeed.MaxFallSpeed
 ConfigCache.FALL_DRAG_MULTIPLIER = Config.Gameplay.Character.FallSpeed.DragMultiplier
+ConfigCache.ASCENT_DRAG = Config.Gameplay.Character.FallSpeed.AscentDrag or 0.012
+ConfigCache.HANG_TIME_THRESHOLD = Config.Gameplay.Character.FallSpeed.HangTimeThreshold or 8
+ConfigCache.HANG_TIME_DRAG = Config.Gameplay.Character.FallSpeed.HangTimeDrag or 0.08
+ConfigCache.WORLD_GRAVITY = Config.Gameplay.Cooldowns.WorldGravity or 196.2
 
 ConfigCache.GROUND_RAY_OFFSET = Config.Gameplay.Character.GroundRayOffset
 ConfigCache.GROUND_RAY_DISTANCE = Config.Gameplay.Character.GroundRayDistance
