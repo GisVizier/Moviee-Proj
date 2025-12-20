@@ -89,6 +89,19 @@ RemoteEvents:ConnectClient("CharacterSpawned", function(character)
 end)
 
 RemoteEvents:ConnectClient("CharacterRemoving", function(character)
+	-- Trigger ragdoll on death (BEFORE character is destroyed)
+	if character.Name == LocalPlayer.Name then
+		local Config = require(Locations.Modules.Config)
+		if Config.Gameplay.Character.Ragdoll.AutoRagdoll.OnDeath then
+			LogService:Info("RAGDOLL", "Triggering ragdoll on character removal (death)")
+
+			local ragdollController = ServiceRegistry:GetController("RagdollController")
+			if ragdollController then
+				ragdollController:EnableRagdoll()
+			end
+		end
+	end
+
 	-- Cleanup controllers for the local player's character
 	if character.Name == LocalPlayer.Name then
 		for _name, controller in pairs(loadedControllers) do

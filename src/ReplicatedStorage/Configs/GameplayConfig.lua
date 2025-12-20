@@ -162,9 +162,9 @@ GameplayConfig.Character = {
 			},
 		},
 
-		-- Automatic ragdoll triggers (for future implementation)
+		-- Automatic ragdoll triggers
 		AutoRagdoll = {
-			OnDeath = false, -- Ragdoll on death (set to true when ready)
+			OnDeath = true, -- Ragdoll on death
 			OnExplosion = false, -- Ragdoll when hit by explosions
 			OnHighVelocity = false, -- Ragdoll when hit with high force
 			VelocityThreshold = 100, -- Minimum velocity to trigger auto-ragdoll (studs/s)

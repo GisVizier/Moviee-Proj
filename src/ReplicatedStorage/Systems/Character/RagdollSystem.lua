@@ -253,12 +253,26 @@ function RagdollSystem:RagdollCharacter(character, options)
 	-- Apply ragdoll physics
 	applyRagdollPhysics(rig)
 
-	-- Make rig parts physical
+	-- Make rig parts physical and visible
 	CharacterLocations:ForEachRigPart(character, function(rigPart)
 		rigPart.CanCollide = true
 		rigPart.Massless = false
 		rigPart.Anchored = false
+
+		-- Reset transparency so player can see their ragdoll (important for first-person)
+		rigPart.LocalTransparencyModifier = 0
 	end)
+
+	-- Make accessories visible too
+	local humanoid = rig:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		for _, accessory in pairs(humanoid:GetAccessories()) do
+			local handle = accessory:FindFirstChild("Handle")
+			if handle and handle:IsA("BasePart") then
+				handle.LocalTransparencyModifier = 0
+			end
+		end
+	end
 
 	-- Apply initial velocity if provided
 	if options.Velocity then

@@ -492,9 +492,13 @@ function CameraController:UpdateFirstPersonCamera()
 
 		-- DISTANCE-BASED TRANSPARENCY: Fade character when camera gets too close
 		-- Use distance to character body center (not head) for better accuracy
-		local characterBodyPosition = self.PrimaryPart.Position
-		local cameraDistance = (finalCameraPosition - characterBodyPosition).Magnitude
-		self:UpdateDistanceBasedTransparency(cameraDistance)
+		-- Skip transparency updates if character is ragdolled (ragdoll system controls transparency)
+		local isRagdolled = self.Character:GetAttribute("RagdollActive")
+		if not isRagdolled then
+			local characterBodyPosition = self.PrimaryPart.Position
+			local cameraDistance = (finalCameraPosition - characterBodyPosition).Magnitude
+			self:UpdateDistanceBasedTransparency(cameraDistance)
+		end
 
 	else
 		-- FIRST PERSON: Original behavior
@@ -508,7 +512,9 @@ function CameraController:UpdateFirstPersonCamera()
 		Camera.CFrame = offsetPosition * CFrame.Angles(math.rad(self.AngleX), 0, 0)
 
 		-- In first person, restore visibility for body parts (torso, legs) but hide head/arms/accessories
-		if self.Rig then
+		-- Skip transparency updates if character is ragdolled (ragdoll system controls transparency)
+		local isRagdolled = self.Character:GetAttribute("RagdollActive")
+		if self.Rig and not isRagdolled then
 			local Config = require(Locations.Modules.Config)
 			local limbPartsToShow = { "Torso", "Left Leg", "Right Leg" }
 			local limbPartsSet = {}
