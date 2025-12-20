@@ -71,7 +71,7 @@ function CrouchUtils:SetupHitboxWelds(character)
 	end
 
 	local hitboxFolder = character:FindFirstChild("Hitbox")
-	local rig = character:FindFirstChild("Rig")
+	local rig = CharacterLocations:GetRig(character)
 
 	if not hitboxFolder or not rig then
 		return false

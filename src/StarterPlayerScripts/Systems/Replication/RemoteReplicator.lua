@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
 local RemoteEvents = require(Locations.Modules.RemoteEvents)
 local CompressionUtils = require(Locations.Modules.Utils.CompressionUtils)
+local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
 local Log = require(Locations.Modules.Systems.Core.LogService)
 local Config = require(Locations.Modules.Config)
 local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
@@ -660,7 +661,9 @@ end)
 function RemoteReplicator:ApplyReplicatedRigRotation(character, primaryPart, rigTilt, rigBaseOffset)
 	-- Apply the replicated rig tilt using BulkMoveTo (EXACTLY like local player)
 	-- All rig parts get the SAME offset - Motor6Ds maintain internal structure
-	local rig = character:FindFirstChild("Rig")
+
+	-- Use CharacterLocations to find rig in workspace.Rigs
+	local rig = CharacterLocations:GetRig(character)
 	if not rig or not rigBaseOffset then
 		return
 	end

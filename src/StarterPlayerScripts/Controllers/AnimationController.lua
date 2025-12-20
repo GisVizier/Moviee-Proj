@@ -177,9 +177,20 @@ function AnimationController:OnOtherCharacterSpawned(character)
 		return
 	end
 
-	-- Wait for Rig
-	local rig = character:WaitForChild("Rig", 5)
+	-- Poll for rig in workspace.Rigs (created asynchronously by RigManager)
+	local rig = nil
+	local maxWaitTime = 10
+	local startTime = tick()
+
+	while not rig and (tick() - startTime) < maxWaitTime do
+		rig = CharacterLocations:GetRig(character)
+		if not rig then task.wait(0.1) end
+	end
+
 	if not rig then
+		Log:Warn("ANIMATION_CLIENT", "Rig not found for other player after waiting", {
+			Character = character.Name
+		})
 		return
 	end
 

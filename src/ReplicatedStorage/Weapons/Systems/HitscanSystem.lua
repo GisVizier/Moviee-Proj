@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 -- Modules
 local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
 local CollisionUtils = require(Locations.Modules.Utils.CollisionUtils)
+local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
 
 -- Cache for performance (reusable RaycastParams)
 local raycastParamsCache = {}
@@ -62,8 +63,8 @@ function HitscanSystem:GetShooterIgnoreList(shooterCharacter: Model): { Instance
 				table.insert(ignoreList, collider)
 			end
 
-			-- Ignore Rig folder
-			local rig = character:FindFirstChild("Rig")
+			-- Ignore Rig folder (now in workspace.Rigs)
+			local rig = CharacterLocations:GetRig(character)
 			if rig then
 				table.insert(ignoreList, rig)
 			end
