@@ -312,25 +312,33 @@ function CharacterMovement:ApplyMovement()
 	local verticalForce = 0
 	if ConfigCache.FALL_SPEED_ENABLED and not self.CharacterController.IsGrounded then
 		local currentYVelocity = currentVelocity.Y
+		local absYVelocity = math.abs(currentYVelocity)
+		local mass = self.CharacterController.PrimaryPart.AssemblyMass
 
-		-- Only apply drag when falling (negative Y velocity)
-		if currentYVelocity < 0 then
-			local maxFallSpeed = -ConfigCache.MAX_FALL_SPEED -- Negative because falling is downward
+		if currentYVelocity > 0 then
+			local ascentDrag = ConfigCache.ASCENT_DRAG or 0.012
+			verticalForce = -currentYVelocity * ascentDrag * mass
 
-			-- If falling faster than max fall speed, apply strong upward drag
-			if currentYVelocity < maxFallSpeed then
-				-- Calculate drag force needed to slow down to max fall speed
-				local excessSpeed = currentYVelocity - maxFallSpeed
-				local dragForce = excessSpeed * ConfigCache.FALL_DRAG_MULTIPLIER * 1000 -- Scale up for immediate effect
-				verticalForce = -dragForce -- Negative excess * negative = positive (upward force)
+		elseif absYVelocity < ConfigCache.HANG_TIME_THRESHOLD then
+			local hangDrag = ConfigCache.HANG_TIME_DRAG or 0.08
+			local hangForce = ConfigCache.WORLD_GRAVITY * mass * hangDrag
+			verticalForce = hangForce
+
+		elseif currentYVelocity < 0 then
+			local maxFallSpeed = ConfigCache.MAX_FALL_SPEED
+
+			if absYVelocity > maxFallSpeed then
+				local terminalForce = ConfigCache.WORLD_GRAVITY * mass
+				local damping = (absYVelocity - maxFallSpeed) * ConfigCache.FALL_DRAG_MULTIPLIER * mass
+				verticalForce = terminalForce + damping
 			else
-				-- Apply gentle continuous drag proportional to fall speed
-				local normalizedFallSpeed = currentYVelocity / maxFallSpeed -- 0-1 range
-				verticalForce = normalizedFallSpeed * ConfigCache.FALL_DRAG_MULTIPLIER * 500
+				local fallProgress = absYVelocity / maxFallSpeed
+				local drag = fallProgress * ConfigCache.FALL_DRAG_MULTIPLIER * mass * 0.5
+				verticalForce = drag
 			end
 		end
 	end
-
+	
 	local finalForce = vector3_new(moveForce.X, verticalForce, moveForce.Z)
 
 	self.CharacterController.VectorForce.Force = finalForce
