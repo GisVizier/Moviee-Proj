@@ -191,24 +191,51 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles, char
 	local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
 	local animationController = ServiceRegistry:GetController("AnimationController")
 	if animationController and animationController.TriggerWallBoostAnimation then
-		-- Calculate lateral direction of the wall jump (left or right relative to camera)
-		-- wallNormal points away from wall, horizontalDirection is camera forward
-		-- Cross product tells us if we're jumping left or right
-		local crossProduct = horizontalDirection:Cross(wallNormal)
-		local jumpDirection = crossProduct.Y -- Positive = jumping right, Negative = jumping left
+		-- Calculate the angle between camera direction and wall normal to determine jump direction
+		-- Normalize both vectors to XZ plane (ignore Y)
+		local cameraDirXZ = Vector3.new(horizontalDirection.X, 0, horizontalDirection.Z)
+		local wallNormalXZ = Vector3.new(wallNormal.X, 0, wallNormal.Z)
 
-		-- Determine animation based on jump direction
-		local animationName
-		if jumpDirection > 0 then
-			animationName = "WallBoostRight"
+		if cameraDirXZ.Magnitude < 0.01 or wallNormalXZ.Magnitude < 0.01 then
+			-- Fallback to forward if vectors are too small
+			animationController:PlayAirborneAnimation("WallBoostForward")
+			print("[WALL_JUMP] Animation: WallBoostForward (fallback - zero vector)")
 		else
-			animationName = "WallBoostLeft"
+			cameraDirXZ = cameraDirXZ.Unit
+			wallNormalXZ = wallNormalXZ.Unit
+
+			-- Calculate dot product to determine forward/backward vs lateral
+			-- Dot product close to 1 or -1 means jumping directly into/away from wall (forward animation)
+			-- Dot product close to 0 means jumping parallel to wall (left/right animation)
+			local dotProduct = cameraDirXZ:Dot(wallNormalXZ)
+			local absDot = math.abs(dotProduct)
+
+			-- Use threshold to determine if jump is forward/backward vs lateral
+			-- If angle is within ~20° of perpendicular to wall (dot product > 0.94), use forward animation
+			-- Otherwise use left/right based on cross product
+			local FORWARD_THRESHOLD = 0.94 -- cos(20°) = 0.94, so within 20° cone uses forward
+
+			local animationName
+			if absDot >= FORWARD_THRESHOLD then
+				-- Jumping directly into or away from wall - use forward animation
+				animationName = "WallBoostForward"
+			else
+				-- Jumping laterally - determine left vs right using cross product
+				local crossProduct = cameraDirXZ:Cross(wallNormalXZ)
+				local jumpDirection = crossProduct.Y -- Positive = jumping right, Negative = jumping left
+
+				if jumpDirection > 0 then
+					animationName = "WallBoostRight"
+				else
+					animationName = "WallBoostLeft"
+				end
+			end
+
+			-- Play the directional animation
+			animationController:PlayAirborneAnimation(animationName)
+
+			print("[WALL_JUMP] Animation:", animationName, "DotProduct:", dotProduct, "AbsDot:", absDot, "Threshold:", FORWARD_THRESHOLD)
 		end
-
-		-- Play the directional animation directly
-		animationController:PlayAirborneAnimation(animationName)
-
-		print("[WALL_JUMP] Animation:", animationName, "JumpDirection:", jumpDirection, "CrossProduct:", crossProduct)
 	end
 
 	if TestMode.Logging.LogSlidingSystem then
