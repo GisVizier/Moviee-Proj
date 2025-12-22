@@ -48,7 +48,7 @@ end
 AnimationConfig.AnimationIds = {
 	-- Movement States
 	IdleStanding = "rbxassetid://92194161569395",
-	IdleCrouching = "rbxassetid://103599706351149",
+	IdleCrouching = "rbxassetid://122269586055321",
 
 	-- Walking animations (directional)
 	WalkingForward = "rbxassetid://104179648114065",
@@ -84,7 +84,7 @@ AnimationConfig.AnimationIds = {
 	WallBoostLeft = "rbxassetid://90421525780071", -- Left wall boost (TODO: Replace with actual animation)
 	WallBoostRight = "rbxassetid://111217739777976", -- Right wall boost (TODO: Replace with actual animation)
 
-	Falling = "rbxassetid://85806699990747",
+	Falling = "rbxassetid://180436148",
 }
 
 -- =============================================================================
