@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 -- Modules
 local Locations = require(ReplicatedStorage.Modules.Locations)
+local WeaponAnimationService = require(Locations.Modules.Weapons.Systems.WeaponAnimationService)
 
 --[[
 	Execute the unequip action
@@ -18,12 +19,13 @@ local Locations = require(ReplicatedStorage.Modules.Locations)
 ]]
 function Unequip.Execute(weaponInstance)
 	local player = weaponInstance.Player
-	local config = weaponInstance.Config
 
 	print("[Shotgun] Unequipping for player:", player.Name)
 
-	-- TODO: Play unequip animation
-	-- TODO: Remove weapon model from player's hand
+	-- Stop all character animations and cleanup
+	WeaponAnimationService:PlayUnequipAnimation(weaponInstance)
+
+	-- TODO: Remove weapon model from player's hand (3rd-person weapon)
 	-- TODO: Play unequip sound
 
 	-- Clear equipped state

@@ -282,10 +282,11 @@ function MovementUtils:CalculateMovementForce(
 	character,
 	primaryPart,
 	raycastParams,
-	targetSpeed
+	targetSpeed,
+	weightMultiplier
 )
-	-- Use provided target speed or default to WALK_SPEED
-	local effectiveWalkSpeed = targetSpeed or WALK_SPEED
+	local weight = weightMultiplier or 1.0
+	local effectiveWalkSpeed = (targetSpeed or WALK_SPEED) * weight
 
 	if not inputVector or inputVector.Magnitude == 0 then
 		local currentHorizontalVel = Vector3.new(currentVelocity.X, 0, currentVelocity.Z)
@@ -327,9 +328,8 @@ function MovementUtils:CalculateMovementForce(
 
 	local velocityDifference = desiredVelocity - currentHorizontalVel
 
-	local forceMultiplier = MOVEMENT_FORCE
+	local forceMultiplier = MOVEMENT_FORCE * weight
 
-	-- FIX JITTERY MOVEMENT
 	if velocityDifference.Magnitude < DEADZONE_THRESHOLD then
 		forceMultiplier = forceMultiplier * (velocityDifference.Magnitude / DEADZONE_THRESHOLD)
 	end

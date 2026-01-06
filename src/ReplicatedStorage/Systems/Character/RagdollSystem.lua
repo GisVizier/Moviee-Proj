@@ -23,6 +23,7 @@ local RagdollSystem = {}
 -- Services
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local PhysicsService = game:GetService("PhysicsService")
 
 -- Modules
 local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
@@ -94,7 +95,50 @@ local JOINT_CONFIGS = {
 local RAGDOLL_PHYSICS = PhysicalProperties.new(0.7, 0.5, 0, 1, 1)
 local HEAD_PHYSICS = PhysicalProperties.new(0.7, 0.3, 0, 1, 1)
 
+-- Collision group for ragdolls (doesn't collide with players)
+local RAGDOLL_COLLISION_GROUP = "Ragdolls"
+local collisionGroupRegistered = false
+
 -- Utility Functions
+
+local function ensureRagdollCollisionGroup()
+	if collisionGroupRegistered then
+		return true
+	end
+
+	-- Try to register the collision group (may already exist from server)
+	local success = pcall(function()
+		PhysicsService:RegisterCollisionGroup(RAGDOLL_COLLISION_GROUP)
+	end)
+
+	-- Set ragdolls to not collide with players
+	pcall(function()
+		PhysicsService:CollisionGroupSetCollidable(RAGDOLL_COLLISION_GROUP, "Players", false)
+	end)
+
+	collisionGroupRegistered = true
+	LogService:Debug("RAGDOLL", "Ragdoll collision group ensured", { NewlyCreated = success })
+	return true
+end
+
+local function applyRagdollCollisionGroup(rig)
+	ensureRagdollCollisionGroup()
+
+	local partsProcessed = 0
+	for _, part in pairs(rig:GetDescendants()) do
+		if part:IsA("BasePart") then
+			pcall(function()
+				part.CollisionGroup = RAGDOLL_COLLISION_GROUP
+			end)
+			partsProcessed = partsProcessed + 1
+		end
+	end
+
+	LogService:Debug("RAGDOLL", "Applied ragdoll collision group", {
+		RigName = rig.Name,
+		PartsProcessed = partsProcessed,
+	})
+end
 
 local function getOrCreateAttachment(part, name, cframe)
 	local existing = part:FindFirstChild(name)
@@ -237,6 +281,144 @@ end
 
 -- Main API Functions
 
+function RagdollSystem:RagdollRig(rig, options)
+	options = options or {}
+
+	if not rig then
+		LogService:Warn("RAGDOLL", "No Rig provided to RagdollRig")
+		return false
+	end
+
+	-- Check if already ragdolled (use rig as key since character may be nil)
+	if RagdollState[rig] then
+		LogService:Debug("RAGDOLL", "Rig already ragdolled", {
+			RigName = rig.Name
+		})
+		return false
+	end
+
+	local torso = rig:FindFirstChild("Torso")
+	if not torso then
+		LogService:Warn("RAGDOLL", "No Torso found in Rig", {
+			RigName = rig.Name
+		})
+		return false
+	end
+
+	-- Stop all animations
+	stopAnimations(rig)
+
+	-- Store original motor states and create ragdoll constraints
+	local motorStates = {}
+	local ragdollConstraints = {}
+
+	for _, motorName in ipairs(R6_MOTOR_NAMES) do
+		local motor = nil
+
+		if motorName == "RootJoint" then
+			local hrp = rig:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				motor = hrp:FindFirstChild(motorName)
+			end
+		else
+			motor = torso:FindFirstChild(motorName)
+		end
+
+		if motor and motor:IsA("Motor6D") then
+			motorStates[motorName] = {
+				Motor = motor,
+				OriginalEnabled = motor.Enabled,
+				OriginalC0 = motor.C0,
+				OriginalC1 = motor.C1,
+			}
+
+			local config = JOINT_CONFIGS[motorName]
+			if config then
+				local constraint = createRagdollJoint(motor, config)
+				if constraint then
+					ragdollConstraints[motorName] = constraint
+				end
+			end
+
+			motor.Enabled = false
+		end
+	end
+
+	-- Apply ragdoll physics
+	applyRagdollPhysics(rig)
+
+	-- Apply ragdoll collision group (so ragdolls don't collide with players)
+	applyRagdollCollisionGroup(rig)
+
+	-- Make rig parts physical and visible
+	for _, part in pairs(rig:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.CanCollide = true
+			part.Massless = false
+			part.Anchored = false
+			part.LocalTransparencyModifier = 0
+		end
+	end
+
+	-- Make accessories visible too
+	local humanoid = rig:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		for _, accessory in pairs(humanoid:GetAccessories()) do
+			local handle = accessory:FindFirstChild("Handle")
+			if handle and handle:IsA("BasePart") then
+				handle.LocalTransparencyModifier = 0
+			end
+		end
+	end
+
+	-- Apply initial velocity if provided
+	if options.Velocity then
+		local hrp = rig:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			hrp.AssemblyLinearVelocity = options.Velocity
+		end
+	end
+
+	-- Apply angular velocity if provided
+	if options.AngularVelocity then
+		local hrp = rig:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			hrp.AssemblyAngularVelocity = options.AngularVelocity
+		end
+	end
+
+	-- Store ragdoll state (keyed by rig for remote players)
+	RagdollState[rig] = {
+		MotorStates = motorStates,
+		RagdollConstraints = ragdollConstraints,
+		StartTime = tick(),
+	}
+
+	-- Start fade timer for death ragdolls
+	if options.IsDeath then
+		if FadeTimers[rig] then
+			task.cancel(FadeTimers[rig])
+		end
+
+		FadeTimers[rig] = task.spawn(function()
+			fadeOutDeadRagdoll(rig, rig.Name)
+		end)
+
+		LogService:Info("RAGDOLL", "Death ragdoll created with fade timer (direct rig)", {
+			RigName = rig.Name,
+			FadeTime = Config.Gameplay.Character.Ragdoll.DeadRagdoll.FadeTime,
+		})
+	end
+
+	LogService:Info("RAGDOLL", "Rig ragdolled directly", {
+		RigName = rig.Name,
+		MotorCount = #motorStates,
+		ConstraintCount = #ragdollConstraints,
+	})
+
+	return true
+end
+
 function RagdollSystem:RagdollCharacter(character, options)
 	options = options or {}
 
@@ -312,6 +494,9 @@ function RagdollSystem:RagdollCharacter(character, options)
 
 	-- Apply ragdoll physics
 	applyRagdollPhysics(rig)
+
+	-- Apply ragdoll collision group (so ragdolls don't collide with players)
+	applyRagdollCollisionGroup(rig)
 
 	-- Make rig parts physical and visible
 	CharacterLocations:ForEachRigPart(character, function(rigPart)

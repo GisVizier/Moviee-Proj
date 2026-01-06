@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 -- Modules
 local Locations = require(ReplicatedStorage.Modules.Locations)
 local BaseGun = require(Locations.Modules.Weapons.Actions.Gun.BaseGun)
+local WeaponAnimationService = require(Locations.Modules.Weapons.Systems.WeaponAnimationService)
 
 --[[
 	Execute the reload action
@@ -34,11 +35,14 @@ function Reload.Execute(weaponInstance)
 	-- Set reloading state
 	state.IsReloading = true
 
-	-- TODO: Play reload animation
+	-- Play reload animation on viewmodel and character rig
+	local animDuration = WeaponAnimationService:PlayReloadAnimation(weaponInstance)
+
 	-- TODO: Play reload sound
 
-	-- Simulate reload time
-	task.wait(config.Ammo.ReloadTime)
+	-- Wait for animation to complete (use animation duration or config reload time, whichever is longer)
+	local waitTime = math.max(animDuration, config.Ammo.ReloadTime)
+	task.wait(waitTime)
 
 	-- Perform the reload (transfer ammo from reserve to magazine)
 	BaseGun.PerformReload(weaponInstance)

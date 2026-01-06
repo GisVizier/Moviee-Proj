@@ -92,6 +92,16 @@ function CharacterService:Init()
 		self:OnPlayerDeath(player, deathData)
 	end)
 
+	-- Handle ragdoll replication to other clients (P2P ragdoll sync)
+	RemoteEvents:ConnectServer("PlayerRagdolled", function(player, ragdollData)
+		local Players = game:GetService("Players")
+		for _, otherPlayer in ipairs(Players:GetPlayers()) do
+			if otherPlayer ~= player then
+				RemoteEvents:FireClient("PlayerRagdolled", otherPlayer, player, ragdollData)
+			end
+		end
+	end)
+
 	-- TEMPORARY: Handle crouch state replication for visual sync (remove when real player rigs added)
 	RemoteEvents:ConnectServer("CrouchStateChanged", function(player, isCrouching)
 		local character = self:GetCharacter(player)

@@ -24,8 +24,11 @@ local controllers = {
 	"AnimationController",
 	"InteractableController",
 	"ClientCharacterSetup",
+	"ViewmodelController",
 	"WeaponController",
 	"RagdollController",
+	"InventoryController",
+	"KitController",
 }
 local loadedControllers =
 	ServiceLoader:LoadModules(LocalPlayer:WaitForChild("PlayerScripts").Controllers, controllers, "CLIENT")
@@ -57,15 +60,41 @@ if loadedControllers.CharacterController and loadedControllers.CharacterControll
 end
 
 RemoteEvents:ConnectClient("CharacterSpawned", function(character)
+	-- Validate character exists and is parented
+	if not character or not character.Parent then
+		LogService:Warn("INITIALIZER", "CharacterSpawned received invalid/unparented character", {
+			Character = character and character.Name or "nil",
+		})
+		return
+	end
+
+	-- Try to find the player for this character
+	local Players = game:GetService("Players")
+	local player = Players:GetPlayerFromCharacter(character)
+	if not player then
+		player = Players:FindFirstChild(character.Name)
+	end
+
 	LogService:Info("INITIALIZER", "Character spawned event received", {
 		characterName = character.Name,
+		characterParent = character.Parent and character.Parent.Name or "nil",
+		playerFound = player ~= nil,
+		isPlayerCurrentChar = player and player.Character == character or false,
 	})
+
+	-- Skip if this isn't the player's current character (stale event)
+	if player and player.Character ~= character then
+		LogService:Debug("INITIALIZER", "Skipping stale CharacterSpawned event (not current character)", {
+			Character = character.Name,
+		})
+		return
+	end
 
 	-- Setup visual parts for ALL characters (local and other players)
 	if loadedControllers.ClientCharacterSetup then
 		local success = loadedControllers.ClientCharacterSetup:SetupVisualCharacter(character)
 		if not success then
-			LogService:Error("INITIALIZER", "Failed to setup visual character", {
+			LogService:Warn("INITIALIZER", "Failed to setup visual character", {
 				Character = character.Name,
 			})
 			return
@@ -114,6 +143,69 @@ RemoteEvents:ConnectClient("CharacterRemoving", function(character)
 	-- Cleanup visual parts for ALL characters (local and other players)
 	if loadedControllers.ClientCharacterSetup then
 		loadedControllers.ClientCharacterSetup:CleanupVisualParts(character)
+	end
+end)
+
+-- Handle ragdoll replication from other players (P2P ragdoll sync)
+RemoteEvents:ConnectClient("PlayerRagdolled", function(ragdolledPlayer, ragdollData)
+	LogService:Info("RAGDOLL", "Received ragdoll event for other player", {
+		Player = ragdolledPlayer.Name,
+	})
+
+	-- Mark this player as ragdolled in RemoteReplicator (stops BulkMoveTo updates)
+	RemoteReplicator:SetPlayerRagdolled(ragdolledPlayer, true)
+
+	-- Get the rig from RigManager - try active first, then check by name (handles race condition)
+	local RigManager = require(Locations.Modules.Systems.Character.RigManager)
+	RigManager:Init()
+
+	local rig = RigManager:GetActiveRig(ragdolledPlayer)
+
+	-- If no active rig, find by owner name (rig may have been marked as dead already)
+	if not rig then
+		local rigContainer = RigManager:GetRigContainer()
+		for _, potentialRig in pairs(rigContainer:GetChildren()) do
+			if potentialRig:GetAttribute("OwnerName") == ragdolledPlayer.Name then
+				rig = potentialRig
+				LogService:Debug("RAGDOLL", "Found rig by owner name (was already marked dead)", {
+					Player = ragdolledPlayer.Name,
+					RigName = rig.Name,
+				})
+				break
+			end
+		end
+	end
+
+	if not rig then
+		LogService:Warn("RAGDOLL", "No rig found for ragdolled player", {
+			Player = ragdolledPlayer.Name,
+		})
+		return
+	end
+
+	-- Get character reference (may be nil during death, but we have the rig)
+	local character = ragdolledPlayer.Character
+
+	-- Set RagdollActive on character if it exists
+	if character then
+		character:SetAttribute("RagdollActive", true)
+	end
+
+	-- Trigger ragdoll directly on the rig (bypass character lookup)
+	local RagdollSystem = require(Locations.Modules.Systems.Character.RagdollSystem)
+	local success = RagdollSystem:RagdollRig(rig, {
+		Velocity = ragdollData.Velocity or Vector3.zero,
+		IsDeath = ragdollData.IsDeath or false,
+	})
+
+	if success then
+		LogService:Info("RAGDOLL", "Successfully ragdolled other player's rig", {
+			Player = ragdolledPlayer.Name,
+		})
+	else
+		LogService:Warn("RAGDOLL", "Failed to ragdoll other player's rig", {
+			Player = ragdolledPlayer.Name,
+		})
 	end
 end)
 

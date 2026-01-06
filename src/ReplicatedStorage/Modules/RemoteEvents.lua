@@ -62,6 +62,7 @@ local EVENT_DEFINITIONS = {
 	},
 	{ name = "PlayerDied", description = "Fired when client notifies server that player died" },
 	{ name = "PlayerKilled", description = "Fired when a player is killed (broadcasted to all clients)" },
+	{ name = "PlayerRagdolled", description = "Fired when a player ragdolls (for P2P ragdoll replication)" },
 
 	-- Custom replication system events (using UnreliableRemoteEvent for high-frequency updates)
 	-- UnreliableRemoteEvent is CRITICAL here - prevents Roblox throttling at 60Hz
@@ -86,10 +87,33 @@ local EVENT_DEFINITIONS = {
 		name = "RequestInitialStates",
 		description = "Fired when client is ready to receive initial player states (late-join sync)",
 		unreliable = false,
-	}, -- Keep reliable for initial sync
+	},
 
-	-- {name = "PlayerJoined", description = "Fired when a player joins the game"},
-	-- {name = "GameStateChanged", description = "Fired when game state changes"},
+	{
+		name = "ArmLookUpdate",
+		description = "Fired when client sends arm/head look direction to server",
+		unreliable = true,
+	},
+	{
+		name = "ArmLookReplicated",
+		description = "Fired when server broadcasts arm look directions to all clients",
+		unreliable = true,
+	},
+
+	{ name = "RequestLoadout", description = "Client requests their loadout from server" },
+	{ name = "LoadoutData", description = "Server sends loadout data to client" },
+	{ name = "SwitchWeapon", description = "Client requests to switch weapon slot" },
+	{ name = "WeaponSwitched", description = "Server confirms weapon switch to client" },
+	{ name = "UpdateLoadoutSlot", description = "Client requests to change weapon in a slot" },
+
+	{ name = "UseAbility", description = "Client requests to use kit ability" },
+	{ name = "AbilityUsed", description = "Server confirms ability usage" },
+	{ name = "AbilityCooldownUpdate", description = "Server sends cooldown update to client" },
+	{ name = "UseUltimate", description = "Client requests to use ultimate" },
+	{ name = "UltimateUsed", description = "Server confirms ultimate usage" },
+	{ name = "UltChargeUpdate", description = "Server sends ult charge update to client" },
+	{ name = "GrantUltCharge", description = "Server grants ult charge to player" },
+	{ name = "ResetUltCharge", description = "Server resets ult charge for player" },
 }
 
 function RemoteEvents:Init()

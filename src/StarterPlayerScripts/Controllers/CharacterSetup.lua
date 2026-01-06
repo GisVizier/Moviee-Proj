@@ -68,7 +68,7 @@ function CharacterSetup:InitializeController()
 			and newState == MovementStateManager.States.Crouching
 		then
 			-- Automatic crouch after slide - set up crouch state without cooldown penalty
-			self.CharacterController.CharacterState:HandleAutomaticCrouchAfterSlide()
+			self.CharacterController:HandleAutomaticCrouchAfterSlide()
 		end
 		-- Note: Leg visibility system removed for FPS mode
 	end)
@@ -90,7 +90,7 @@ function CharacterSetup:InitializeController()
 	end)
 
 	LogService:Info("CHARACTER", "CharacterController initialized")
-	self.CharacterController.CharacterMovement:StartMovementLoop()
+	self.CharacterController:StartMovementLoop()
 end
 
 function CharacterSetup:ConnectToInputs(inputManager, cameraController)
@@ -148,7 +148,7 @@ function CharacterSetup:ConnectToInputs(inputManager, cameraController)
 	self.CharacterController.InputManager:ConnectToInput("Crouch", function(isCrouching)
 		self.CharacterController.IsCrouching = isCrouching
 		-- Handle crouch input with slide prioritization logic
-		self.CharacterController.CharacterInput:HandleCrouchWithSlidePriority(isCrouching)
+		self.CharacterController:HandleCrouchWithSlidePriority(isCrouching)
 	end)
 
 	-- Connect camera mode toggle
@@ -342,17 +342,10 @@ function CharacterSetup:OnCharacterSpawned(character)
 				limbPartsSet[partName] = true
 			end
 
-			-- Hide/show body parts based on config and camera mode
-			-- In third person mode, all rig parts should be visible
-			-- In first person mode, hide all rig parts (unless ShowRigForTesting is enabled)
+			-- Hide all rig parts by default (camera controller handles visibility per camera mode)
 			CharacterLocations:ForEachRigPart(character, function(rigPart)
-				if Config.Gameplay.Character.ShowRigForTesting and limbPartsSet[rigPart.Name] then
-					-- Show limbs for testing (first person only)
-					rigPart.LocalTransparencyModifier = 0
-				else
-					-- Hide by default (camera controller will show them in third person)
-					rigPart.LocalTransparencyModifier = 1
-				end
+				local showForTesting = Config.Gameplay.Character.ShowRigForTesting and limbPartsSet[rigPart.Name]
+				rigPart.LocalTransparencyModifier = showForTesting and 0 or 1
 			end)
 
 			-- Always hide face decal
@@ -507,7 +500,7 @@ function CharacterSetup:SetupCharacterComponents()
 	-- Restart movement loop if it was disconnected (during respawn)
 	if not self.CharacterController.Connection then
 		LogService:Info("CHARACTER", "Restarting movement loop for respawned character")
-		self.CharacterController.CharacterMovement:StartMovementLoop()
+		self.CharacterController:StartMovementLoop()
 	end
 
 	-- Start custom replication for this character
@@ -633,7 +626,7 @@ function CharacterSetup:SetupRaycast()
 end
 
 function CharacterSetup:CleanupCharacter()
-	self.CharacterController.CharacterState:StopUncrouchChecking()
+	self.CharacterController:StopUncrouchChecking()
 
 	-- Cleanup crouch system
 	if self.CharacterController.Character then

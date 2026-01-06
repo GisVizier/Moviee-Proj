@@ -17,6 +17,7 @@ local RagdollSystem = require(Locations.Modules.Systems.Character.RagdollSystem)
 local RigManager = require(Locations.Modules.Systems.Character.RigManager)
 local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
+local RemoteEvents = require(Locations.Modules.RemoteEvents)
 
 -- Constants
 local LocalPlayer = Players.LocalPlayer
@@ -92,11 +93,16 @@ function RagdollController:EnableRagdoll()
 
 	local success = RagdollSystem:RagdollCharacter(Character, {
 		Velocity = velocity,
-		IsDeath = true, -- Mark as death ragdoll for automatic fade-out
+		IsDeath = true,
 	})
 
 	if success then
 		LogService:Info("RAGDOLL", "Ragdolled character on death")
+
+		RemoteEvents:FireServer("PlayerRagdolled", {
+			Velocity = velocity,
+			IsDeath = true,
+		})
 	end
 
 	return success

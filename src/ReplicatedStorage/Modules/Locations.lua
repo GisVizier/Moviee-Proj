@@ -105,9 +105,6 @@ if isClient then
 			CameraController = controllersFolder.CameraController,
 			CharacterController = controllersFolder.CharacterController,
 			CharacterSetup = controllersFolder.CharacterSetup,
-			CharacterMovement = controllersFolder.CharacterMovement,
-			CharacterInput = controllersFolder.CharacterInput,
-			CharacterState = controllersFolder.CharacterState,
 			InputManager = controllersFolder.InputManager,
 			AnimationController = controllersFolder.AnimationController,
 			InteractableController = controllersFolder.InteractableController,
@@ -248,6 +245,7 @@ Locations.Modules = {
 		} or {},
 		Systems = weaponSystemsFolder and {
 			HitscanSystem = weaponSystemsFolder.HitscanSystem,
+			WeaponAnimationService = weaponSystemsFolder.WeaponAnimationService,
 		} or {},
 		Actions = {
 			Gun = LoadActionCategory(gunActionsFolder),

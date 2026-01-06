@@ -1,32 +1,50 @@
+-- =============================================================================
+-- CONSOLIDATED CHARACTER CONTROLLER
+-- Merged: CharacterMovement, CharacterInput, CharacterState into single file
+-- All functionality preserved, complexity reduced
+-- =============================================================================
+
 local CharacterController = {}
 
 -- Services
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 -- Modules
 local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
-
--- Character Controller modules
 local CharacterSetup = require(Locations.Client.Controllers.CharacterSetup)
-local CharacterMovement = require(Locations.Client.Controllers.CharacterMovement)
-local CharacterInput = require(Locations.Client.Controllers.CharacterInput)
-local CharacterState = require(Locations.Client.Controllers.CharacterState)
+local MovementUtils = require(Locations.Modules.Systems.Movement.MovementUtils)
+local ValidationUtils = require(Locations.Modules.Utils.ValidationUtils)
+local Config = require(Locations.Modules.Config)
+local ConfigCache = require(Locations.Modules.Systems.Core.ConfigCache)
+local LogService = require(Locations.Modules.Systems.Core.LogService)
+local MovementStateManager = require(Locations.Modules.Systems.Movement.MovementStateManager)
+local SlidingSystem = require(Locations.Modules.Systems.Movement.SlidingSystem)
+local WallJumpUtils = require(Locations.Modules.Systems.Movement.WallJumpUtils)
+local CrouchUtils = require(Locations.Modules.Systems.Character.CrouchUtils)
+local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
+local TestMode = require(Locations.Modules.TestMode)
+local RemoteEvents = require(Locations.Modules.RemoteEvents)
+local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
+local MovementInputProcessor = require(script.Parent.MovementInputProcessor)
 
 -- Performance optimizations
+local math_rad = math.rad
+local math_deg = math.deg
 local vector2_new = Vector2.new
+local vector3_new = Vector3.new
+
+-- =============================================================================
+-- STATE PROPERTIES
+-- =============================================================================
 
 CharacterController.Character = nil
 CharacterController.PrimaryPart = nil
 CharacterController.IsGrounded = false
-
--- Performance tracking
-CharacterController.LastUpdateTime = 0
-CharacterController.MinFrameTime = 0 -- No frame limit - update every Heartbeat for smooth high-refresh-rate displays
 CharacterController.WasGrounded = false
-CharacterController.Connection = nil
-
--- Coyote time tracking
 CharacterController.LastGroundedTime = 0
+CharacterController.LastCrouchTime = 0
+CharacterController.LastSlopeLogTime = 0
 
 CharacterController.MovementInput = vector2_new(0, 0)
 CharacterController.IsSprinting = false
@@ -34,25 +52,14 @@ CharacterController.IsCrouching = false
 CharacterController.WantsToUncrouch = false
 CharacterController.UncrouchCheckConnection = nil
 
--- Cooldown tracking
-CharacterController.LastCrouchTime = 0 -- Will be initialized in Init()
-
--- Movement input processor (handles state-aware input)
-CharacterController.MovementInputProcessor = nil
-
--- Slope angle logging
-CharacterController.LastSlopeLogTime = 0
-
 CharacterController.InputManager = nil
 CharacterController.CameraController = nil
-
--- Track input connections to prevent duplicates
 CharacterController.InputsConnected = false
 CharacterController.ConnectionCount = 0
 
--- Performance optimization: cache camera rotation
 CharacterController.CachedCameraYAngle = 0
 CharacterController.LastCameraAngles = nil
+CharacterController.CameraRotationChanged = false
 
 CharacterController.VectorForce = nil
 CharacterController.AlignOrientation = nil
@@ -61,176 +68,710 @@ CharacterController.Attachment1 = nil
 CharacterController.RaycastParams = nil
 CharacterController.FeetPart = nil
 
+CharacterController.MovementInputProcessor = nil
+CharacterController.LastUpdateTime = 0
+CharacterController.MinFrameTime = 0
+CharacterController.Connection = nil
+
+-- =============================================================================
+-- INITIALIZATION
+-- =============================================================================
+
 function CharacterController:Init()
-	-- Initialize all module components
 	self.CharacterSetup = CharacterSetup
-	self.CharacterMovement = CharacterMovement
-	self.CharacterInput = CharacterInput
-	self.CharacterState = CharacterState
-
-	-- Initialize each module with reference to this controller
 	self.CharacterSetup:Init(self)
-	self.CharacterMovement:Init(self)
-	self.CharacterInput:Init(self)
-	self.CharacterState:Init(self)
-
-	-- Delegate to CharacterSetup for initialization
 	self.CharacterSetup:InitializeController()
 end
 
 function CharacterController:ConnectToInputs(inputManager, cameraController)
-	-- Delegate to CharacterSetup
 	self.CharacterSetup:ConnectToInputs(inputManager, cameraController)
 end
 
 function CharacterController:OnCharacterSpawned(character)
-	-- Delegate to CharacterSetup
 	self.CharacterSetup:OnCharacterSpawned(character)
 end
 
 function CharacterController:SetupCharacterComponents()
-	-- Delegate to CharacterSetup
 	self.CharacterSetup:SetupCharacterComponents()
 end
 
 function CharacterController:OnCharacterRemoving(character)
-	-- Delegate to CharacterSetup
 	self.CharacterSetup:OnCharacterRemoving(character)
 end
 
 function CharacterController:SetupModernPhysics()
-	-- Delegate to CharacterSetup
 	self.CharacterSetup:SetupModernPhysics()
 end
 
 function CharacterController:SetupRaycast()
-	-- Delegate to CharacterSetup
 	self.CharacterSetup:SetupRaycast()
 end
 
 function CharacterController:CleanupCharacter()
-	-- Delegate to CharacterSetup
 	self.CharacterSetup:CleanupCharacter()
 end
 
-function CharacterController:StartMovementLoop()
-	-- Delegate to CharacterMovement
-	self.CharacterMovement:StartMovementLoop()
-end
-
-function CharacterController:UpdateMovement(_deltaTime)
-	-- Delegate to CharacterMovement
-	self.CharacterMovement:UpdateMovement(_deltaTime)
-end
-
-function CharacterController:UpdateCachedCameraRotation()
-	-- Delegate to CharacterMovement
-	self.CharacterMovement:UpdateCachedCameraRotation()
-end
-
-function CharacterController:UpdateRotation()
-	-- Delegate to CharacterMovement
-	self.CharacterMovement:UpdateRotation()
-end
-
-function CharacterController:IsInCoyoteTime()
-	-- Delegate to CharacterMovement
-	return self.CharacterMovement:IsInCoyoteTime()
-end
-
-function CharacterController:CheckGrounded()
-	-- Delegate to CharacterMovement
-	self.CharacterMovement:CheckGrounded()
-end
-
-function CharacterController:ApplyMovement()
-	-- Delegate to CharacterMovement
-	self.CharacterMovement:ApplyMovement()
-end
-
-function CharacterController:CalculateMovement()
-	-- Delegate to CharacterMovement
-	return self.CharacterMovement:CalculateMovement()
-end
-
 function CharacterController:ConfigureCharacterParts()
-	-- Delegate to CharacterSetup
 	self.CharacterSetup:ConfigureCharacterParts()
 end
 
 function CharacterController:HideCharacterParts()
-	-- Delegate to CharacterSetup
 	self.CharacterSetup:HideCharacterParts()
 end
 
-function CharacterController:GetCharacter()
-	-- Delegate to CharacterState
-	return self.CharacterState:GetCharacter()
+-- =============================================================================
+-- MOVEMENT LOOP
+-- =============================================================================
+
+function CharacterController:StartMovementLoop()
+	LogService:Debug("CHARACTER", "StartMovementLoop called", {
+		HasExistingConnection = self.Connection ~= nil,
+		CallStack = debug.traceback("", 2),
+	})
+
+	if self.Connection then
+		LogService:Debug("CHARACTER", "Disconnecting existing movement loop")
+		self.Connection:Disconnect()
+	end
+
+	self.Connection = RunService.Heartbeat:Connect(function()
+		local currentTime = tick()
+		local deltaTime = currentTime - self.LastUpdateTime
+
+		if deltaTime >= self.MinFrameTime then
+			self.LastUpdateTime = currentTime
+			self:UpdateMovement(deltaTime)
+		end
+	end)
+
+	LogService:Debug("CHARACTER", "Movement loop started successfully")
 end
 
-function CharacterController:GetPrimaryPart()
-	-- Delegate to CharacterState
-	return self.CharacterState:GetPrimaryPart()
+function CharacterController:UpdateMovement(_deltaTime)
+	if not ValidationUtils:IsPrimaryPartValid(self.PrimaryPart) or not self.VectorForce then
+		return
+	end
+
+	-- Check for death (falling off map)
+	self:CheckDeath()
+
+	-- Update cached camera rotation
+	self:UpdateCachedCameraRotation()
+
+	-- Cancel jump velocity while buffered slide is active
+	if SlidingSystem.IsSlideBuffered and not self.IsGrounded then
+		local primaryPart = self.PrimaryPart
+		if primaryPart then
+			local currentVelocity = primaryPart.AssemblyLinearVelocity
+			if currentVelocity.Y > 0 then
+				primaryPart.AssemblyLinearVelocity = Vector3.new(
+					currentVelocity.X,
+					math.min(currentVelocity.Y * 0.5, 0),
+					currentVelocity.Z
+				)
+			end
+		end
+	end
+
+	self:CheckGrounded()
+
+	-- Log slope angle every second
+	self:LogSlopeAngle()
+
+	-- Check for buffered slide landing
+	if SlidingSystem.IsSlideBuffered and self.IsGrounded then
+		local primaryPart = self.PrimaryPart
+		if primaryPart then
+			local currentVelocity = primaryPart.AssemblyLinearVelocity
+			primaryPart.AssemblyLinearVelocity = Vector3.new(
+				currentVelocity.X,
+				-50,
+				currentVelocity.Z
+			)
+			if TestMode.Logging.LogSlidingSystem then
+				LogService:Debug("SLIDING", "Applied grounding force on buffered landing", {
+					OriginalY = currentVelocity.Y,
+					NewY = -50,
+				})
+			end
+		end
+
+		local currentDirection = self:CalculateMovementDirection()
+		local currentCameraAngle = math_deg(self.CachedCameraYAngle)
+
+		if TestMode.Logging.LogSlidingSystem then
+			LogService:Info("CHARACTER", "SLIDE BUFFER LANDING DETECTED", {
+				BufferDuration = tick() - SlidingSystem.SlideBufferStartTime,
+				HasMovementInput = currentDirection.Magnitude > 0,
+				MovementMagnitude = currentDirection.Magnitude,
+				LandingPosition = self.PrimaryPart.Position.Y,
+			})
+		end
+
+		if currentDirection.Magnitude > 0 then
+			if TestMode.Logging.LogSlidingSystem then
+				LogService:Info("SLIDING", "SLIDE BUFFER EXECUTED SUCCESSFULLY", {
+					BufferDuration = tick() - SlidingSystem.SlideBufferStartTime,
+					ExecutionTrigger = "Player landed with movement input",
+					MovementMagnitude = currentDirection.Magnitude,
+				})
+			end
+			SlidingSystem:StartSlide(currentDirection, currentCameraAngle)
+		else
+			if TestMode.Logging.LogSlidingSystem then
+				LogService:Info("CHARACTER", "Cancelling slide buffer - no movement input")
+			end
+			SlidingSystem:CancelSlideBuffer("No movement input at landing")
+		end
+	end
+
+	-- Check for buffered jump cancel landing
+	if SlidingSystem.IsJumpCancelBuffered and self.IsGrounded then
+		local bufferedDirection = SlidingSystem.BufferedJumpCancelDirection
+		SlidingSystem:ExecuteJumpCancel(bufferedDirection, self)
+		SlidingSystem:CancelJumpCancelBuffer()
+	end
+
+	-- Update rotation and apply movement based on state
+	if not MovementStateManager:IsSliding() then
+		self:UpdateRotation()
+		self:ApplyMovement()
+	end
+
+	-- Update autojump state
+	if self.MovementInputProcessor then
+		self.MovementInputProcessor:UpdateAutoJump()
+	end
+
+	-- Process pending jump inputs
+	if self.MovementInputProcessor and self.MovementInputProcessor:ShouldProcessJump() then
+		self.MovementInputProcessor:ProcessJumpInput()
+	end
+end
+
+-- =============================================================================
+-- CAMERA & ROTATION
+-- =============================================================================
+
+function CharacterController:UpdateCachedCameraRotation()
+	if not self.CameraController then
+		return
+	end
+
+	local cameraAngles = self.CameraController:GetCameraAngles()
+	local threshold = MovementStateManager:IsSliding() and 0.01 or 0
+
+	if not self.LastCameraAngles or math.abs(self.LastCameraAngles.X - cameraAngles.X) > threshold then
+		self.CachedCameraYAngle = math_rad(cameraAngles.X)
+		self.LastCameraAngles = cameraAngles
+		self.CameraRotationChanged = true
+	else
+		self.CameraRotationChanged = false
+	end
+end
+
+function CharacterController:UpdateRotation()
+	if not self.CameraController or not self.CameraRotationChanged then
+		return
+	end
+
+	MovementUtils:SetCharacterRotation(self.AlignOrientation, self.CachedCameraYAngle)
+end
+
+-- =============================================================================
+-- GROUND DETECTION
+-- =============================================================================
+
+function CharacterController:CheckGrounded()
+	if not self.Character or not self.PrimaryPart or not self.RaycastParams then
+		self.IsGrounded = false
+		return
+	end
+
+	self.WasGrounded = self.IsGrounded
+	self.IsGrounded = MovementUtils:CheckGrounded(self.Character, self.PrimaryPart, self.RaycastParams)
+
+	MovementStateManager:UpdateGroundedState(self.IsGrounded)
+
+	if self.IsGrounded then
+		self.LastGroundedTime = tick()
+		WallJumpUtils:ResetCharges()
+	end
+
+	-- Detect landing after jump
+	local lastJumpTime = self.MovementInputProcessor and self.MovementInputProcessor.LastJumpTime or 0
+	if not self.WasGrounded and self.IsGrounded and lastJumpTime > 0 then
+		local timeSinceJump = tick() - lastJumpTime
+		if timeSinceJump < 10 then
+			LogService:Debug("CHARACTER", "Landing detected after recorded jump", {
+				TimeSinceJump = timeSinceJump,
+			})
+		end
+	end
+
+	if Config.System.Debug.LogGroundDetection and self.WasGrounded ~= self.IsGrounded then
+		LogService:Debug("GROUND", "Ground state changed", {
+			IsGrounded = self.IsGrounded,
+			WasGrounded = self.WasGrounded,
+		})
+	end
+end
+
+function CharacterController:IsInCoyoteTime()
+	if self.IsGrounded then
+		return true
+	end
+
+	local currentTime = tick()
+	local timeSinceGrounded = currentTime - self.LastGroundedTime
+	return timeSinceGrounded <= Config.Gameplay.Character.CoyoteTime
 end
 
 function CharacterController:IsCharacterGrounded()
-	-- Delegate to CharacterState
-	return self.CharacterState:IsCharacterGrounded()
+	return self.IsGrounded
 end
 
-function CharacterController:HandleCrouch(isCrouching)
-	-- Delegate to CharacterInput
-	self.CharacterInput:HandleCrouch(isCrouching)
+-- =============================================================================
+-- MOVEMENT APPLICATION
+-- =============================================================================
+
+function CharacterController:ApplyMovement()
+	local moveVector = self:CalculateMovement()
+	local currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+	local isMoving = self.MovementInput.Magnitude > 0
+
+	MovementUtils:UpdateStandingFriction(self.Character, self.PrimaryPart, self.RaycastParams, isMoving)
+
+	local targetSpeed = nil
+	if MovementStateManager:IsSprinting() then
+		targetSpeed = Config.Gameplay.Character.SprintSpeed
+	elseif MovementStateManager:IsCrouching() then
+		targetSpeed = Config.Gameplay.Character.CrouchSpeed
+	end
+
+	local weightMultiplier = 1.0
+	local weaponController = ServiceRegistry:GetController("WeaponController")
+	if weaponController and weaponController.GetCurrentWeight then
+		weightMultiplier = weaponController:GetCurrentWeight()
+	end
+
+	local moveForce = MovementUtils:CalculateMovementForce(
+		moveVector,
+		currentVelocity,
+		self.IsGrounded,
+		self.Character,
+		self.PrimaryPart,
+		self.RaycastParams,
+		targetSpeed,
+		weightMultiplier
+	)
+
+	-- Apply air resistance when falling
+	local verticalForce = 0
+	if ConfigCache.FALL_SPEED_ENABLED and not self.IsGrounded then
+		local currentYVelocity = currentVelocity.Y
+		local absYVelocity = math.abs(currentYVelocity)
+		local mass = self.PrimaryPart.AssemblyMass
+
+		if currentYVelocity > 0 then
+			local ascentDrag = ConfigCache.ASCENT_DRAG or 0.012
+			verticalForce = -currentYVelocity * ascentDrag * mass
+		elseif absYVelocity < ConfigCache.HANG_TIME_THRESHOLD then
+			local hangDrag = ConfigCache.HANG_TIME_DRAG or 0.08
+			local hangForce = ConfigCache.WORLD_GRAVITY * mass * hangDrag
+			verticalForce = hangForce
+		elseif currentYVelocity < 0 then
+			local maxFallSpeed = ConfigCache.MAX_FALL_SPEED
+
+			if absYVelocity > maxFallSpeed then
+				local terminalForce = ConfigCache.WORLD_GRAVITY * mass
+				local damping = (absYVelocity - maxFallSpeed) * ConfigCache.FALL_DRAG_MULTIPLIER * mass
+				verticalForce = terminalForce + damping
+			else
+				local fallProgress = absYVelocity / maxFallSpeed
+				local drag = fallProgress * ConfigCache.FALL_DRAG_MULTIPLIER * mass * 0.5
+				verticalForce = drag
+			end
+		end
+	end
+
+	local finalForce = vector3_new(moveForce.X, verticalForce, moveForce.Z)
+	self.VectorForce.Force = finalForce
 end
 
-function CharacterController:IsCharacterCrouching()
-	-- Delegate to CharacterState
-	return self.CharacterState:IsCharacterCrouching()
-end
+function CharacterController:CalculateMovement()
+	if not self.CameraController then
+		return vector3_new(0, 0, 0)
+	end
 
-function CharacterController:HandleSlideInput(isCrouching)
-	-- Delegate to CharacterInput
-	self.CharacterInput:HandleSlideInput(isCrouching)
-end
-
-function CharacterController:HandleCrouchWithSlidePriority(isCrouching)
-	-- Delegate to CharacterInput
-	self.CharacterInput:HandleCrouchWithSlidePriority(isCrouching)
+	return MovementUtils:CalculateWorldMovementDirection(
+		self.MovementInput,
+		self.CachedCameraYAngle,
+		true
+	)
 end
 
 function CharacterController:CalculateMovementDirection()
-	-- Delegate to CharacterMovement
-	return self.CharacterMovement:CalculateMovementDirection()
+	return self:CalculateMovement()
+end
+
+function CharacterController:GetRelativeMovementDirection()
+	local input = self.MovementInput
+	if input.Magnitude < 0.01 then
+		return Vector2.new(0, 0), 0
+	end
+
+	local normalized = input.Unit
+	return Vector2.new(normalized.X, normalized.Y), input.Magnitude
+end
+
+function CharacterController:IsMoving()
+	return self.MovementInput.Magnitude > 0.01
+end
+
+function CharacterController:GetCurrentSpeed()
+	if not self.PrimaryPart then
+		return 0
+	end
+
+	local velocity = self.PrimaryPart.AssemblyLinearVelocity
+	return Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+end
+
+-- =============================================================================
+-- INPUT HANDLING
+-- =============================================================================
+
+function CharacterController:HandleCrouch(isCrouching)
+	if not self.Character then
+		return
+	end
+
+	if isCrouching then
+		self:StopUncrouchChecking()
+		CrouchUtils:Crouch(self.Character)
+		MovementStateManager:TransitionTo(MovementStateManager.States.Crouching)
+	else
+		if CrouchUtils:IsVisuallycrouched(self.Character) then
+			self:StartUncrouchChecking()
+			return
+		end
+		self:StopUncrouchChecking()
+		CrouchUtils:Uncrouch(self.Character)
+
+		local shouldRestoreSprint = self.IsSprinting or Config.Gameplay.Character.AutoSprint
+		if shouldRestoreSprint then
+			MovementStateManager:TransitionTo(MovementStateManager.States.Sprinting)
+		else
+			MovementStateManager:TransitionTo(MovementStateManager.States.Walking)
+		end
+	end
+end
+
+function CharacterController:HandleSlideInput(isCrouching)
+	if not self.Character then
+		return
+	end
+
+	if isCrouching then
+		local canSlide, reason = SlidingSystem:CanStartSlide(
+			self.MovementInput,
+			isCrouching,
+			self.IsGrounded
+		)
+
+		if canSlide then
+			local currentCameraAngle = math_deg(self.CachedCameraYAngle)
+			local movementDirection = self:CalculateMovementDirection()
+			if movementDirection.Magnitude > 0 then
+				SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
+			end
+		else
+			LogService:Debug("SLIDING", "Slide attempt failed in HandleSlideInput", {
+				Reason = reason,
+				MovementMagnitude = self.MovementInput.Magnitude,
+				IsGrounded = self.IsGrounded,
+				IsCrouching = isCrouching,
+				TimeSinceLastSlide = tick() - SlidingSystem.LastSlideEndTime,
+			})
+		end
+	else
+		if SlidingSystem.IsSliding then
+			if CrouchUtils:IsVisuallycrouched(self.Character) and not self:CanUncrouch() then
+				SlidingSystem:StopSlide(true, false)
+				self:StartUncrouchChecking()
+				return
+			else
+				SlidingSystem:StopSlide(false, true)
+				self:StopUncrouchChecking()
+			end
+		end
+	end
+end
+
+function CharacterController:HandleCrouchWithSlidePriority(isCrouching)
+	if not self.Character then
+		return
+	end
+
+	if isCrouching then
+		local currentTime = tick()
+		local timeSinceLastCrouch = currentTime - self.LastCrouchTime
+		local isSprinting = MovementStateManager:IsSprinting()
+		local hasMovementInput = self.MovementInput.Magnitude > 0
+
+		local shouldApplyCooldown = timeSinceLastCrouch >= (Config.Gameplay.Cooldowns.Crouch - 0.001)
+		local isCrouchCooldownActive = SlidingSystem:IsCrouchCooldownActive(self)
+
+		if TestMode.Logging.LogSlidingSystem then
+			LogService:Debug("SLIDING", "Cooldown evaluation during crouch input", {
+				TimeSinceLastCrouch = string.format("%.3f", timeSinceLastCrouch),
+				ShouldApplyCooldown = shouldApplyCooldown,
+				IsCrouchCooldownActive = isCrouchCooldownActive,
+			})
+		end
+
+		if shouldApplyCooldown then
+			self.LastCrouchTime = currentTime
+		end
+
+		local timeSinceLastSlide = tick() - SlidingSystem.LastSlideEndTime
+		local isLikelyTryingToCrouchAfterSlide = timeSinceLastSlide < 0.5 and timeSinceLastCrouch < 0.3
+
+		if isSprinting and hasMovementInput and not isLikelyTryingToCrouchAfterSlide then
+			local canSlide, reason = SlidingSystem:CanStartSlide(
+				self.MovementInput,
+				isCrouching,
+				self.IsGrounded
+			)
+
+			if canSlide then
+				if TestMode.Logging.LogSlidingSystem then
+					LogService:Debug("SLIDING", "Using regular slide", {
+						TimeSinceLastSlide = tick() - SlidingSystem.LastSlideEndTime,
+						CooldownRequired = Config.Gameplay.Cooldowns.Slide,
+					})
+				end
+				self:HandleSlideInput(isCrouching)
+				return
+			else
+				LogService:Debug("SLIDING", "Slide attempt failed in HandleCrouchWithSlidePriority", {
+					Reason = reason,
+					MovementMagnitude = self.MovementInput.Magnitude,
+					IsGrounded = self.IsGrounded,
+					IsCrouching = isCrouching,
+					TimeSinceLastSlide = tick() - SlidingSystem.LastSlideEndTime,
+				})
+			end
+		end
+
+		if not self.IsGrounded and isSprinting and hasMovementInput then
+			local canBuffer, reason = SlidingSystem:CanBufferSlide(
+				self.MovementInput,
+				isCrouching,
+				self.IsGrounded,
+				self
+			)
+
+			if canBuffer then
+				if TestMode.Logging.LogSlidingSystem then
+					LogService:Debug("SLIDING", "Buffering regular slide", {
+						MovementMagnitude = self.MovementInput.Magnitude,
+						IsAirborne = not self.IsGrounded,
+					})
+				end
+				local movementDirection = self:CalculateMovementDirection()
+				if movementDirection.Magnitude > 0 then
+					SlidingSystem:StartSlideBuffer(movementDirection, false)
+				end
+				return
+			else
+				LogService:Debug("CHARACTER", "Cannot buffer slide", {
+					Reason = reason,
+					MovementMagnitude = self.MovementInput.Magnitude,
+					IsGrounded = self.IsGrounded,
+					IsCrouching = isCrouching,
+				})
+			end
+		end
+
+		self:HandleCrouch(isCrouching)
+	else
+		if SlidingSystem.IsSliding then
+			if CrouchUtils:IsVisuallycrouched(self.Character) and not self:CanUncrouch() then
+				SlidingSystem:StopSlide(true, false)
+				self:StartUncrouchChecking()
+				return
+			else
+				SlidingSystem:StopSlide(false, true)
+				self:StopUncrouchChecking()
+			end
+		elseif SlidingSystem.IsSlideBuffered then
+			SlidingSystem:CancelSlideBuffer("Crouch input released during buffer")
+			SlidingSystem:TransferSlideCooldownToCrouch(self)
+		elseif MovementStateManager:IsCrouching() then
+			self:HandleCrouch(isCrouching)
+		end
+	end
+end
+
+-- =============================================================================
+-- STATE MANAGEMENT
+-- =============================================================================
+
+function CharacterController:GetCharacter()
+	return self.Character
+end
+
+function CharacterController:GetPrimaryPart()
+	return self.PrimaryPart
+end
+
+function CharacterController:IsCharacterCrouching()
+	return self.IsCrouching
 end
 
 function CharacterController:IsVisuallycrouched()
-	-- Delegate to CharacterState
-	return self.CharacterState:IsVisuallycrouched()
+	return CrouchUtils:IsVisuallycrouched(self.Character)
 end
 
 function CharacterController:CanUncrouch()
-	-- Delegate to CharacterState
-	return self.CharacterState:CanUncrouch()
+	if not self.Character then
+		return false
+	end
+
+	local collisionHead = CharacterLocations:GetCollisionHead(self.Character)
+	local collisionBody = CharacterLocations:GetCollisionBody(self.Character)
+
+	if not collisionHead or not collisionBody then
+		return false
+	end
+
+	local overlapParams = OverlapParams.new()
+	overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+	overlapParams.FilterDescendantsInstances = { self.Character }
+	overlapParams.RespectCanCollide = false
+	overlapParams.MaxParts = 20
+
+	local headObstructions = workspace:GetPartsInPart(collisionHead, overlapParams)
+	local bodyObstructions = workspace:GetPartsInPart(collisionBody, overlapParams)
+
+	local function hasCollidableObstruction(parts)
+		for _, part in ipairs(parts) do
+			if part.CanCollide then
+				return true
+			end
+		end
+		return false
+	end
+
+	return not hasCollidableObstruction(headObstructions) and not hasCollidableObstruction(bodyObstructions)
 end
 
 function CharacterController:StartUncrouchChecking()
-	-- Delegate to CharacterState
-	self.CharacterState:StartUncrouchChecking()
+	self.WantsToUncrouch = true
+
+	if self.UncrouchCheckConnection then
+		self.UncrouchCheckConnection:Disconnect()
+	end
+
+	self.UncrouchCheckConnection = RunService.Heartbeat:Connect(function()
+		if not self.WantsToUncrouch or not CrouchUtils:IsVisuallycrouched(self.Character) or not self.Character then
+			self:StopUncrouchChecking()
+			return
+		end
+
+		if self:CanUncrouch() then
+			CrouchUtils:Uncrouch(self.Character)
+
+			local shouldRestoreSprint = self.IsSprinting or Config.Gameplay.Character.AutoSprint
+			if shouldRestoreSprint then
+				MovementStateManager:TransitionTo(MovementStateManager.States.Sprinting)
+			else
+				MovementStateManager:TransitionTo(MovementStateManager.States.Walking)
+			end
+			self:StopUncrouchChecking()
+		end
+	end)
 end
 
 function CharacterController:StopUncrouchChecking()
-	-- Delegate to CharacterState
-	self.CharacterState:StopUncrouchChecking()
+	self.WantsToUncrouch = false
+	if self.UncrouchCheckConnection then
+		self.UncrouchCheckConnection:Disconnect()
+		self.UncrouchCheckConnection = nil
+	end
 end
 
 function CharacterController:HandleAutomaticCrouchAfterSlide()
-	-- Delegate to CharacterState
-	self.CharacterState:HandleAutomaticCrouchAfterSlide()
+	if not self.Character then
+		return
+	end
+
+	self.IsCrouching = true
+
+	if not CrouchUtils.CharacterCrouchState[self.Character] then
+		CrouchUtils.CharacterCrouchState[self.Character] = {
+			IsCrouched = true,
+		}
+	else
+		CrouchUtils.CharacterCrouchState[self.Character].IsCrouched = true
+	end
+
+	if TestMode.Logging.LogSlidingSystem then
+		LogService:Info("CHARACTER", "Automatic crouch after slide - crouch state set up")
+	end
 end
 
 function CharacterController:LogSlopeAngle()
-	-- Delegate to CharacterState
-	self.CharacterState:LogSlopeAngle()
+	local currentTime = tick()
+	if currentTime - self.LastSlopeLogTime < 1.0 then
+		return
+	end
+	self.LastSlopeLogTime = currentTime
+
+	if not self.IsGrounded or not self.Character or not self.PrimaryPart or not self.RaycastParams then
+		return
+	end
+
+	local _, slopeDegrees = MovementUtils:IsSlopeWalkable(self.Character, self.PrimaryPart, self.RaycastParams)
+
+	if Config.System.Debug.LogSlopeAngles and slopeDegrees > 1 then
+		LogService:Debug("MOVEMENT", "Current slope angle", {
+			SlopeDegrees = string.format("%.1f", slopeDegrees),
+			CharacterPosition = self.PrimaryPart.Position,
+			IsGrounded = self.IsGrounded,
+		})
+	end
+end
+
+-- =============================================================================
+-- DEATH DETECTION
+-- =============================================================================
+
+function CharacterController:CheckDeath()
+	local currentPosition = self.PrimaryPart.Position
+	local deathThreshold = Config.Gameplay.Character.DeathYThreshold
+
+	if currentPosition.Y < deathThreshold then
+		LogService:Info("CHARACTER", "Death detected (fell off map)", {
+			Position = currentPosition,
+			Threshold = deathThreshold,
+		})
+
+		local player = game.Players.LocalPlayer
+		if player and player.Character then
+			local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+			if humanoid and humanoid.Health > 0 then
+				humanoid.Health = 0
+			end
+		end
+
+		if self.Connection then
+			self.Connection:Disconnect()
+			self.Connection = nil
+		end
+	end
 end
 
 return CharacterController

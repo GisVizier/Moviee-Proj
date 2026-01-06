@@ -20,6 +20,7 @@ local HitscanSystem = require(Locations.Modules.Weapons.Systems.HitscanSystem)
 local RemoteEvents = require(Locations.Modules.RemoteEvents)
 local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
 local Config = require(Locations.Modules.Config)
+local WeaponAnimationService = require(Locations.Modules.Weapons.Systems.WeaponAnimationService)
 
 local localPlayer = Players.LocalPlayer
 
@@ -299,7 +300,9 @@ function Attack.Execute(weaponInstance)
 	-- Send hit data to server for validation and damage application
 	RemoteEvents:FireServer("WeaponFired", hitData)
 
-	-- TODO: Play fire animation
+	-- Play fire animation on viewmodel and character rig
+	WeaponAnimationService:PlayFireAnimation(weaponInstance)
+
 	-- TODO: Play fire sound
 	-- TODO: Show muzzle flash
 	-- TODO: Apply recoil to camera

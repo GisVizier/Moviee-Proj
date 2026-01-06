@@ -11,6 +11,7 @@ local LogService = require(Locations.Modules.Systems.Core.LogService)
 -- Constants
 local PLAYER_COLLISION_GROUP = "Players"
 local HITBOX_COLLISION_GROUP = "Hitboxes"
+local RAGDOLL_COLLISION_GROUP = "Ragdolls"
 
 function CollisionGroupService:Init()
 	LogService:RegisterCategory("COLLISION", "Player collision group management")
@@ -54,6 +55,24 @@ function CollisionGroupService:Init()
 	pcall(function()
 		PhysicsService:CollisionGroupSetCollidable(HITBOX_COLLISION_GROUP, HITBOX_COLLISION_GROUP, false)
 		PhysicsService:CollisionGroupSetCollidable(HITBOX_COLLISION_GROUP, PLAYER_COLLISION_GROUP, false)
+	end)
+
+	-- Register collision group for ragdolls (dead players)
+	local ragdollSuccess, ragdollError = pcall(function()
+		PhysicsService:RegisterCollisionGroup(RAGDOLL_COLLISION_GROUP)
+	end)
+
+	if ragdollSuccess then
+		LogService:Info("COLLISION", "Created ragdoll collision group")
+	else
+		LogService:Debug("COLLISION", "Ragdoll collision group already exists or failed to create", { Error = ragdollError })
+	end
+
+	-- Ragdolls should NOT collide with players (so players can walk through dead bodies)
+	-- But ragdolls CAN collide with each other and the environment
+	pcall(function()
+		PhysicsService:CollisionGroupSetCollidable(RAGDOLL_COLLISION_GROUP, PLAYER_COLLISION_GROUP, false)
+		PhysicsService:CollisionGroupSetCollidable(RAGDOLL_COLLISION_GROUP, HITBOX_COLLISION_GROUP, false)
 	end)
 
 	LogService:Info("COLLISION", "CollisionGroupService initialized")
@@ -158,6 +177,50 @@ function CollisionGroupService:RemoveCharacterFromCollisionGroup(character)
 	end
 
 	LogService:Debug("COLLISION", "Character removed from collision group", { Character = character.Name })
+end
+
+function CollisionGroupService:SetRagdollCollisionGroup(rig)
+	if not rig or not rig:IsA("Model") then
+		LogService:Warn("COLLISION", "Invalid rig provided to SetRagdollCollisionGroup")
+		return false
+	end
+
+	local success = true
+	local partsProcessed = 0
+
+	-- Apply ragdoll collision group to all BaseParts in the rig
+	for _, part in pairs(rig:GetDescendants()) do
+		if part:IsA("BasePart") then
+			local partSuccess, partError = pcall(function()
+				part.CollisionGroup = RAGDOLL_COLLISION_GROUP
+			end)
+
+			if partSuccess then
+				partsProcessed = partsProcessed + 1
+			else
+				LogService:Warn("COLLISION", "Failed to set ragdoll collision group for part", {
+					Rig = rig.Name,
+					Part = part.Name,
+					Error = partError,
+				})
+				success = false
+			end
+		end
+	end
+
+	if success then
+		LogService:Debug("COLLISION", "Ragdoll collision group set successfully", {
+			Rig = rig.Name,
+			PartsProcessed = partsProcessed,
+		})
+	end
+
+	return success
+end
+
+-- Get collision group name for external use (client-side ragdoll system)
+function CollisionGroupService:GetRagdollCollisionGroupName()
+	return RAGDOLL_COLLISION_GROUP
 end
 
 return CollisionGroupService

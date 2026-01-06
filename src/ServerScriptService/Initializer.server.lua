@@ -36,6 +36,9 @@ local services = {
 	"NPCService",
 	"RoundService",
 	"WeaponHitService",
+	"ArmReplicationService",
+	"InventoryService",
+	"KitService",
 }
 local loadedServices = ServiceLoader:LoadModules(ServerScriptService.Services, services, "SERVER")
 

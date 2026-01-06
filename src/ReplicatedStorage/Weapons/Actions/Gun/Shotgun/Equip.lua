@@ -8,10 +8,10 @@ local Equip = {}
 
 -- Services
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
 -- Modules
 local Locations = require(ReplicatedStorage.Modules.Locations)
+local WeaponAnimationService = require(Locations.Modules.Weapons.Systems.WeaponAnimationService)
 
 --[[
 	Execute the equip action
@@ -19,12 +19,14 @@ local Locations = require(ReplicatedStorage.Modules.Locations)
 ]]
 function Equip.Execute(weaponInstance)
 	local player = weaponInstance.Player
-	local config = weaponInstance.Config
 
 	print("[Shotgun] Equipping for player:", player.Name)
 
-	-- TODO: Play equip animation
-	-- TODO: Spawn weapon model in player's hand
+	-- Play equip animation on viewmodel and character rig
+	-- This also sets up character animations for the weapon
+	WeaponAnimationService:PlayEquipAnimation(weaponInstance)
+
+	-- TODO: Spawn weapon model in player's hand (3rd-person weapon welding)
 	-- TODO: Play equip sound
 
 	-- Set equipped state

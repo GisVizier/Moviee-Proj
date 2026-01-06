@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 -- Modules
 local Locations = require(ReplicatedStorage.Modules.Locations)
+local WeaponAnimationService = require(Locations.Modules.Weapons.Systems.WeaponAnimationService)
 
 --[[
 	Execute the inspect action
@@ -18,7 +19,6 @@ local Locations = require(ReplicatedStorage.Modules.Locations)
 ]]
 function Inspect.Execute(weaponInstance)
 	local player = weaponInstance.Player
-	local config = weaponInstance.Config
 	local state = weaponInstance.State
 
 	-- Cannot inspect while reloading or attacking
@@ -27,12 +27,18 @@ function Inspect.Execute(weaponInstance)
 		return
 	end
 
+	-- Check if already playing a blocking animation
+	if WeaponAnimationService:IsBlockingAnimationPlaying() then
+		print("[Shotgun] Cannot inspect - animation in progress")
+		return
+	end
+
 	print("[Shotgun] Inspecting for player:", player.Name)
 
-	-- TODO: Play inspect animation
-	-- TODO: Temporarily disable other actions during inspect
+	-- Play inspect animation on viewmodel and character rig
+	WeaponAnimationService:PlayInspectAnimation(weaponInstance)
 
-	print("[Shotgun] Inspect complete")
+	print("[Shotgun] Inspect started")
 end
 
 return Inspect

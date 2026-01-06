@@ -104,11 +104,20 @@ end
 function RigManager:GetRigFromCharacter(character)
 	-- Get player from character, then use ActiveRigs table
 	local player = Players:GetPlayerFromCharacter(character)
-	if not player then
-		return nil
+	if player then
+		return self.ActiveRigs[player]
 	end
 
-	return self.ActiveRigs[player]
+	-- Fallback: Find rig by character name (for death/ragdoll scenarios where player may be detached)
+	-- Character name matches player name in this project
+	local characterName = character.Name
+	for _, rig in pairs(self:GetRigContainer():GetChildren()) do
+		if rig:GetAttribute("OwnerName") == characterName and rig:GetAttribute("IsActive") then
+			return rig
+		end
+	end
+
+	return nil
 end
 
 function RigManager:MarkRigAsDead(rig)

@@ -289,35 +289,42 @@ function CameraController:ToggleCameraMode()
 	-- on the same frame the camera moves to prevent visible flashing
 end
 
-function CameraController:UpdateDistanceBasedTransparency(cameraDistance)
+-- Limbs to show in first person testing mode
+local FIRST_PERSON_LIMBS = { Torso = true, ["Left Leg"] = true, ["Right Leg"] = true }
+
+-- Helper: Apply first person transparency (hide rig, show test limbs if enabled)
+function CameraController:ApplyFirstPersonTransparency()
 	if not self.Rig then
 		return
 	end
 
-	-- Calculate transparency based on distance
-	-- < 2 studs: fully transparent (1.0)
-	-- 2-4 studs: gradual fade from transparent to opaque
-	-- > 4 studs: fully opaque (0.0)
-	local minDistance = 2 -- Fully transparent below this
-	local maxDistance = 4 -- Fully opaque above this
+	local showTestLimbs = Config.Gameplay.Character.ShowRigForTesting
+	CharacterLocations:ForEachRigPart(self.Character, function(rigPart)
+		rigPart.LocalTransparencyModifier = (showTestLimbs and FIRST_PERSON_LIMBS[rigPart.Name]) and 0 or 1
+	end)
 
-	local transparency
-	if cameraDistance <= minDistance then
-		transparency = 1 -- Fully transparent
-	elseif cameraDistance >= maxDistance then
-		transparency = 0 -- Fully opaque
-	else
-		-- Linear interpolation between transparent and opaque
-		local alpha = (cameraDistance - minDistance) / (maxDistance - minDistance)
-		transparency = 1 - alpha -- 1 when close, 0 when far
+	-- Always hide accessories in first person
+	local rigHumanoid = self.Rig:FindFirstChildOfClass("Humanoid")
+	if rigHumanoid then
+		for _, accessory in pairs(rigHumanoid:GetAccessories()) do
+			local handle = accessory:FindFirstChild("Handle")
+			if handle and handle:IsA("BasePart") then
+				handle.LocalTransparencyModifier = 1
+			end
+		end
+	end
+end
+
+-- Helper: Apply transparency to rig parts and accessories
+function CameraController:ApplyRigTransparency(transparency)
+	if not self.Rig then
+		return
 	end
 
-	-- Apply transparency to all rig parts
 	CharacterLocations:ForEachRigPart(self.Character, function(rigPart)
 		rigPart.LocalTransparencyModifier = transparency
 	end)
 
-	-- Apply to accessories
 	local rigHumanoid = self.Rig:FindFirstChildOfClass("Humanoid")
 	if rigHumanoid then
 		for _, accessory in pairs(rigHumanoid:GetAccessories()) do
@@ -327,6 +334,24 @@ function CameraController:UpdateDistanceBasedTransparency(cameraDistance)
 			end
 		end
 	end
+end
+
+function CameraController:UpdateDistanceBasedTransparency(cameraDistance)
+	if not self.Rig then
+		return
+	end
+
+	-- Calculate transparency: <2 studs = transparent, 2-4 = fade, >4 = opaque
+	local transparency
+	if cameraDistance <= 2 then
+		transparency = 1
+	elseif cameraDistance >= 4 then
+		transparency = 0
+	else
+		transparency = 1 - ((cameraDistance - 2) / 2)
+	end
+
+	self:ApplyRigTransparency(transparency)
 end
 
 function CameraController:UpdateFirstPersonCamera()
@@ -511,37 +536,11 @@ function CameraController:UpdateFirstPersonCamera()
 		-- Camera looks around from this offset position (apply vertical rotation)
 		Camera.CFrame = offsetPosition * CFrame.Angles(math.rad(self.AngleX), 0, 0)
 
-		-- In first person, restore visibility for body parts (torso, legs) but hide head/arms/accessories
-		-- Skip transparency updates if character is ragdolled (ragdoll system controls transparency)
+		-- In first person, hide rig (unless ShowRigForTesting enabled for specific limbs)
+		-- Skip transparency updates if character is ragdolled
 		local isRagdolled = self.Character:GetAttribute("RagdollActive")
 		if self.Rig and not isRagdolled then
-			local Config = require(Locations.Modules.Config)
-			local limbPartsToShow = { "Torso", "Left Leg", "Right Leg" }
-			local limbPartsSet = {}
-			for _, partName in ipairs(limbPartsToShow) do
-				limbPartsSet[partName] = true
-			end
-
-			CharacterLocations:ForEachRigPart(self.Character, function(rigPart)
-				if Config.Gameplay.Character.ShowRigForTesting and limbPartsSet[rigPart.Name] then
-					-- Show limbs for testing in first person
-					rigPart.LocalTransparencyModifier = 0
-				else
-					-- Hide everything else (head, arms, or all parts if testing disabled)
-					rigPart.LocalTransparencyModifier = 1
-				end
-			end)
-
-			-- Always hide accessories in first person
-			local rigHumanoid = self.Rig:FindFirstChildOfClass("Humanoid")
-			if rigHumanoid then
-				for _, accessory in pairs(rigHumanoid:GetAccessories()) do
-					local handle = accessory:FindFirstChild("Handle")
-					if handle and handle:IsA("BasePart") then
-						handle.LocalTransparencyModifier = 1
-					end
-				end
-			end
+			self:ApplyFirstPersonTransparency()
 		end
 	end
 

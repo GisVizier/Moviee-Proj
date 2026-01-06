@@ -379,7 +379,7 @@ function SlidingSystem:StopSlide(transitionToCrouch, _removeVisualCrouchImmediat
 	end
 
 	-- Force rotation update to camera direction when slide ends
-	if self.CharacterController and self.CharacterController.CharacterMovement then
+	if self.CharacterController then
 		-- Clear last camera angles cache to force rotation update on next frame
 		self.CharacterController.LastCameraAngles = nil
 		self.CharacterController.CameraRotationChanged = true

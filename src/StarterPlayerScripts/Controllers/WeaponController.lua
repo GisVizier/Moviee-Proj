@@ -1,121 +1,60 @@
---!strict
--- WeaponController.lua
--- Handles weapon initialization, equipping, and firing for the local player
-
 local WeaponController = {}
 
--- Services
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
--- Modules
 local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
 local WeaponManager = require(Locations.Modules.Weapons.Managers.WeaponManager)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
-local Config = require(Locations.Modules.Config)
+local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
 
--- Constants
 local localPlayer = Players.LocalPlayer
 
--- State
 WeaponController.CurrentWeapon = nil
+WeaponController.CurrentWeaponName = nil
+WeaponController.CurrentWeaponType = nil
+WeaponController.CurrentSkin = nil
 WeaponController.IsInputConnected = false
 WeaponController.IsFiring = false
+WeaponController.IsEquipping = false
+WeaponController.EquipStartTime = 0
 WeaponController.FireConnection = nil
 WeaponController.BurstShotsFired = 0
+WeaponController.ViewmodelController = nil
 
---[[
-	Initialize the weapon controller
-]]
 function WeaponController:Init()
 	LogService:RegisterCategory("WEAPON", "Weapon system client-side management")
 
-	LogService:Info("WEAPON", "WeaponController initialized")
-
-	-- Setup input handling
 	self:SetupInput()
 
-	-- Auto-equip weapon when character spawns
-	localPlayer.CharacterAdded:Connect(function(character)
-		self:OnCharacterSpawned(character)
-	end)
-
-	-- Check if character already exists
-	if localPlayer.Character then
-		self:OnCharacterSpawned(localPlayer.Character)
-	end
+	LogService:Info("WEAPON", "WeaponController initialized")
 end
 
---[[
-	Handle character spawn - equip default weapon
-]]
 function WeaponController:OnCharacterSpawned(character)
-	LogService:Info("WEAPON", "Character spawned, equipping weapon", {
-		Character = character.Name,
-	})
+	LogService:Info("WEAPON", "Character spawned", { Character = character.Name })
 
-	-- Check if character still exists
 	if not character or not character.Parent then
-		LogService:Warn("WEAPON", "Character destroyed before weapon could be equipped")
+		LogService:Warn("WEAPON", "Character destroyed before weapon setup")
 		return
 	end
 
-	-- Equip default weapon from config
-	self:EquipDefaultWeapon()
+	self:UnequipCurrentWeapon()
+
+	self.ViewmodelController = ServiceRegistry:GetController("ViewmodelController")
 end
 
---[[
-	Equip the default weapon from config
-]]
-function WeaponController:EquipDefaultWeapon()
-	local defaultWeapon = Config.Weapon.DefaultWeapon
-
-	LogService:Info("WEAPON", "Equipping default weapon", {
-		Type = defaultWeapon.Type,
-		Name = defaultWeapon.Name,
-	})
-
-	-- Initialize weapon instance from config
-	local weaponInstance = WeaponManager:InitializeWeapon(localPlayer, defaultWeapon.Type, defaultWeapon.Name)
-
-	if not weaponInstance then
-		LogService:Error("WEAPON", "Failed to initialize weapon", {
-			Type = defaultWeapon.Type,
-			Name = defaultWeapon.Name,
-		})
-		return
-	end
-
-	LogService:Info("WEAPON", "Weapon instance created", {
-		Type = weaponInstance.WeaponType,
-		Name = weaponInstance.WeaponName,
-		Ammo = weaponInstance.State.CurrentAmmo .. "/" .. weaponInstance.Config.Ammo.MagSize,
-	})
-
-	-- Equip the weapon
-	WeaponManager:EquipWeapon(localPlayer, weaponInstance)
-
-	-- Store current weapon reference
-	self.CurrentWeapon = weaponInstance
-
-	LogService:Info("WEAPON", "Default weapon equipped successfully", {
-		Name = defaultWeapon.Name,
-	})
-end
-
---[[
-	Setup input handling for weapon firing
-]]
 function WeaponController:SetupInput()
 	if self.IsInputConnected then
 		LogService:Warn("WEAPON", "Input already connected")
 		return
 	end
 
-	-- Handle input began (mouse button pressed, reload key)
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if gameProcessed then return end
+		if gameProcessed then
+			return
+		end
 
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			self:StartFiring()
@@ -124,8 +63,7 @@ function WeaponController:SetupInput()
 		end
 	end)
 
-	-- Handle input ended (mouse button released)
-	UserInputService.InputEnded:Connect(function(input, gameProcessed)
+	UserInputService.InputEnded:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			self:StopFiring()
 		end
@@ -135,35 +73,134 @@ function WeaponController:SetupInput()
 	LogService:Info("WEAPON", "Weapon input connected (Left Mouse = Fire, R = Reload)")
 end
 
---[[
-	Start firing the weapon (called when mouse button is pressed)
-]]
+function WeaponController:EquipWeapon(weaponType, weaponName, skinName)
+	if self.CurrentWeapon then
+		self:UnequipCurrentWeapon()
+	end
+
+	if not self.ViewmodelController then
+		self.ViewmodelController = ServiceRegistry:GetController("ViewmodelController")
+	end
+
+	LogService:Info("WEAPON", "Equipping weapon", {
+		Type = weaponType,
+		Name = weaponName,
+		Skin = skinName or "Default",
+	})
+
+	local weaponInstance = WeaponManager:InitializeWeapon(localPlayer, weaponType, weaponName)
+
+	if not weaponInstance then
+		LogService:Error("WEAPON", "Failed to initialize weapon", {
+			Type = weaponType,
+			Name = weaponName,
+		})
+		return false
+	end
+
+	WeaponManager:EquipWeapon(localPlayer, weaponInstance)
+
+	self.CurrentWeapon = weaponInstance
+	self.CurrentWeaponName = weaponName
+	self.CurrentWeaponType = weaponType
+	self.CurrentSkin = skinName or "Default"
+
+	if self.ViewmodelController then
+		self.ViewmodelController:CreateViewmodel(weaponName, self.CurrentSkin)
+
+		self.IsEquipping = true
+		self.EquipStartTime = tick()
+
+		self.ViewmodelController:PlayAnimation("Equip")
+
+		local equipTrack = self.ViewmodelController.ViewmodelAnimator:GetTrack("Equip")
+		if equipTrack then
+			local connection
+			connection = equipTrack.Stopped:Connect(function()
+				self.IsEquipping = false
+				connection:Disconnect()
+			end)
+
+			task.delay(2, function()
+				self.IsEquipping = false
+			end)
+		else
+			self.IsEquipping = false
+		end
+	end
+
+	LogService:Info("WEAPON", "Weapon equipped successfully", {
+		Name = weaponName,
+		Ammo = weaponInstance.Config.Ammo and weaponInstance.State.CurrentAmmo .. "/" .. weaponInstance.Config.Ammo.MagSize or "N/A",
+	})
+
+	return true
+end
+
+function WeaponController:UnequipCurrentWeapon()
+	self:StopFiring()
+
+	if self.CurrentWeapon then
+		WeaponManager:UnequipWeapon(localPlayer, self.CurrentWeapon)
+		self.CurrentWeapon = nil
+		self.CurrentWeaponName = nil
+		self.CurrentWeaponType = nil
+	end
+
+	if self.ViewmodelController and self.ViewmodelController:IsViewmodelActive() then
+		self.ViewmodelController:DestroyViewmodel()
+	end
+
+	self.IsEquipping = false
+
+	LogService:Info("WEAPON", "Weapon unequipped")
+end
+
+function WeaponController:CanFire()
+	if not self.CurrentWeapon then
+		return false
+	end
+
+	if self.IsEquipping then
+		local viewmodelConfig = self.ViewmodelController and self.ViewmodelController:GetCurrentConfig()
+		if viewmodelConfig and viewmodelConfig.CanFireDuringEquip then
+			return true
+		end
+		return false
+	end
+
+	local inventoryController = ServiceRegistry:GetController("InventoryController")
+	if inventoryController and not inventoryController:CanFire() then
+		return false
+	end
+
+	return true
+end
+
 function WeaponController:StartFiring()
 	if self.IsFiring then
 		return
 	end
 
+	if not self:CanFire() then
+		return
+	end
+
 	self.IsFiring = true
 
-	-- Check fire mode
-	if not self.CurrentWeapon then
-		self.IsFiring = false
-		return
+	if self.IsEquipping then
+		self.IsEquipping = false
 	end
 
 	local fireMode = self.CurrentWeapon.Config.FireRate.FireMode
 
 	if fireMode == "Semi" then
-		-- Semi-auto: fire once per click
 		self:FireWeapon()
 	elseif fireMode == "Auto" then
-		-- Auto: check cooldown and fire when ready
-		local RunService = game:GetService("RunService")
 		local BaseGun = require(Locations.Modules.Weapons.Actions.Gun.BaseGun)
 
 		self.FireConnection = RunService.Heartbeat:Connect(function()
 			if not self.IsFiring then
-				-- User released button, stop
 				if self.FireConnection then
 					self.FireConnection:Disconnect()
 					self.FireConnection = nil
@@ -172,7 +209,6 @@ function WeaponController:StartFiring()
 			end
 
 			if not self.CurrentWeapon then
-				-- Weapon removed, stop
 				self.IsFiring = false
 				if self.FireConnection then
 					self.FireConnection:Disconnect()
@@ -181,7 +217,6 @@ function WeaponController:StartFiring()
 				return
 			end
 
-			-- Check if reloading - stop auto-fire (user must release and press again)
 			if self.CurrentWeapon.State.IsReloading then
 				self.IsFiring = false
 				if self.FireConnection then
@@ -191,28 +226,21 @@ function WeaponController:StartFiring()
 				return
 			end
 
-			-- Check cooldown before attempting to fire
 			local state = self.CurrentWeapon.State
 			local cooldown = BaseGun.GetFireCooldown(self.CurrentWeapon)
 			local currentTime = tick()
 
 			if currentTime - state.LastFireTime >= cooldown then
-				-- Cooldown ready, attempt to fire
 				self:FireWeapon()
 			end
-			-- If cooldown not ready, just wait for next frame (no spam)
 		end)
 	elseif fireMode == "Burst" then
-		-- Burst: fire a set number of rounds per click
-		local RunService = game:GetService("RunService")
-		local BaseGun = require(Locations.Modules.Weapons.Actions.Gun.BaseGun)
 		local burstConfig = self.CurrentWeapon.Config.FireRate
 
 		self.BurstShotsFired = 0
 
 		self.FireConnection = RunService.Heartbeat:Connect(function()
 			if not self.CurrentWeapon then
-				-- Weapon removed, stop
 				self.IsFiring = false
 				if self.FireConnection then
 					self.FireConnection:Disconnect()
@@ -221,7 +249,6 @@ function WeaponController:StartFiring()
 				return
 			end
 
-			-- Check if reloading - stop burst (user must release and press again)
 			if self.CurrentWeapon.State.IsReloading then
 				self.IsFiring = false
 				self.BurstShotsFired = 0
@@ -232,7 +259,6 @@ function WeaponController:StartFiring()
 				return
 			end
 
-			-- Check if burst is complete
 			if self.BurstShotsFired >= burstConfig.BurstCount then
 				self.IsFiring = false
 				self.BurstShotsFired = 0
@@ -243,13 +269,11 @@ function WeaponController:StartFiring()
 				return
 			end
 
-			-- Check cooldown before attempting to fire (use BurstDelay instead of normal cooldown)
 			local state = self.CurrentWeapon.State
 			local cooldown = burstConfig.BurstDelay or 0.1
 			local currentTime = tick()
 
 			if currentTime - state.LastFireTime >= cooldown then
-				-- Cooldown ready, fire next burst shot
 				self:FireWeapon()
 				self.BurstShotsFired = self.BurstShotsFired + 1
 			end
@@ -257,58 +281,70 @@ function WeaponController:StartFiring()
 	end
 end
 
---[[
-	Stop firing the weapon (called when mouse button is released)
-]]
 function WeaponController:StopFiring()
 	self.IsFiring = false
 	self.BurstShotsFired = 0
 
-	-- Disconnect auto-fire/burst if active
 	if self.FireConnection then
 		self.FireConnection:Disconnect()
 		self.FireConnection = nil
 	end
 end
 
---[[
-	Fire the currently equipped weapon
-]]
 function WeaponController:FireWeapon()
 	if not self.CurrentWeapon then
 		LogService:Debug("WEAPON", "No weapon equipped")
 		return
 	end
 
-	-- Call attack through WeaponManager
 	WeaponManager:AttackWeapon(localPlayer, self.CurrentWeapon)
+
+	if self.ViewmodelController then
+		self.ViewmodelController:PlayAnimation("Fire")
+	end
 end
 
---[[
-	Reload the currently equipped weapon
-]]
 function WeaponController:ReloadWeapon()
 	if not self.CurrentWeapon then
 		LogService:Debug("WEAPON", "No weapon equipped")
 		return
 	end
 
-	-- Call reload through WeaponManager
 	WeaponManager:ReloadWeapon(localPlayer, self.CurrentWeapon)
+
+	if self.ViewmodelController then
+		self.ViewmodelController:PlayAnimation("Reload")
+	end
 end
 
---[[
-	Unequip the current weapon
-]]
-function WeaponController:UnequipCurrentWeapon()
-	if not self.CurrentWeapon then
-		return
+function WeaponController:SetWeaponSkin(skinName)
+	self.CurrentSkin = skinName
+
+	if self.CurrentWeapon and self.ViewmodelController then
+		self.ViewmodelController:DestroyViewmodel()
+		self.ViewmodelController:CreateViewmodel(self.CurrentWeaponName, skinName)
 	end
 
-	WeaponManager:UnequipWeapon(localPlayer, self.CurrentWeapon)
-	self.CurrentWeapon = nil
+	LogService:Info("WEAPON", "Weapon skin changed", { Skin = skinName })
+end
 
-	LogService:Info("WEAPON", "Weapon unequipped")
+function WeaponController:GetCurrentWeight()
+	if self.ViewmodelController then
+		return self.ViewmodelController:GetCurrentWeight()
+	end
+	return 1.0
+end
+
+function WeaponController:GetCurrentWeapon()
+	return self.CurrentWeapon
+end
+
+function WeaponController:GetCurrentWeaponName()
+	return self.CurrentWeaponName
+end
+
+function WeaponController:IsWeaponEquipped()
+	return self.CurrentWeapon ~= nil
 end
 
 return WeaponController

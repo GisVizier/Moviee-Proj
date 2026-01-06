@@ -50,9 +50,31 @@ function ClientCharacterSetup:SetupVisualCharacter(serverCharacter)
 	-- NEW: Check workspace.Rigs for existing rig
 	RigManager:Init()
 	local player = Players:GetPlayerFromCharacter(serverCharacter)
+
+	-- If player lookup fails, try to find player by character name
 	if not player then
-		Log:Error("CLIENT_CHAR_SETUP", "Cannot find player from character", {
+		player = Players:FindFirstChild(serverCharacter.Name)
+		if player then
+			Log:Debug("CLIENT_CHAR_SETUP", "Found player by name (character detached)", {
+				Character = serverCharacter.Name,
+				PlayerCharacter = player.Character and player.Character.Name or "nil",
+			})
+		end
+	end
+
+	if not player then
+		Log:Warn("CLIENT_CHAR_SETUP", "Cannot find player from character - skipping setup", {
 			Character = serverCharacter.Name,
+			CharacterParent = serverCharacter.Parent and serverCharacter.Parent.Name or "nil",
+		})
+		return false
+	end
+
+	-- Verify this is actually the player's current character (not an old one being removed)
+	if player.Character ~= serverCharacter then
+		Log:Debug("CLIENT_CHAR_SETUP", "Character is not player's current character - skipping", {
+			CharacterName = serverCharacter.Name,
+			PlayerCurrentCharacter = player.Character and player.Character.Name or "nil",
 		})
 		return false
 	end
