@@ -197,7 +197,6 @@ function SlidingSystem:UpdateSlideRotation()
 	return SlidingPhysics:UpdateSlideRotation()
 end
 
-
 -- Character setup and main system orchestration methods (remain in main system)
 function SlidingSystem:SetupCharacter(character, primaryPart, _vectorForce, alignOrientation, raycastParams)
 	self.Character = character
@@ -223,7 +222,7 @@ function SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
 
 	-- Use default responsiveness for slide rotation
 	if self.AlignOrientation then
-		self.AlignOrientation.Responsiveness = Config.Controls.Camera.Smoothness or 500
+		self.AlignOrientation.Responsiveness = Config.Controls.Camera.Smoothness or 25
 	end
 
 	-- Check if this is a buffered slide landing
@@ -375,7 +374,7 @@ function SlidingSystem:StopSlide(transitionToCrouch, _removeVisualCrouchImmediat
 
 	-- Restore default responsiveness after slide ends
 	if self.AlignOrientation then
-		self.AlignOrientation.Responsiveness = Config.Controls.Camera.Smoothness or 500
+		self.AlignOrientation.Responsiveness = Config.Controls.Camera.Smoothness or 25
 	end
 
 	-- Force rotation update to camera direction when slide ends
@@ -483,7 +482,8 @@ function SlidingSystem:UpdateSlide(deltaTime)
 			end
 
 			local baseLandingBoost = fallDistance * Config.Gameplay.Sliding.LandingBoost.BoostMultiplier
-			local landingBoost = math.min(baseLandingBoost * slopeMultiplier, Config.Gameplay.Sliding.LandingBoost.MaxBoost)
+			local landingBoost =
+				math.min(baseLandingBoost * slopeMultiplier, Config.Gameplay.Sliding.LandingBoost.MaxBoost)
 
 			-- Apply landing boost (momentum preservation only for slide start, not active slide landings)
 			self.SlideVelocity = self.SlideVelocity + landingBoost
@@ -515,11 +515,7 @@ function SlidingSystem:UpdateSlide(deltaTime)
 		local newYVelocity = currentVelocity.Y - (downforce * cappedDeltaTime)
 
 		-- Preserve horizontal velocity, only modify vertical
-		self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(
-			currentVelocity.X,
-			newYVelocity,
-			currentVelocity.Z
-		)
+		self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(currentVelocity.X, newYVelocity, currentVelocity.Z)
 
 		-- Update character rotation to face slide direction
 		self:UpdateSlideRotation()

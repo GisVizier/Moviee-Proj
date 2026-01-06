@@ -67,13 +67,6 @@ function MovementUtils:SetupPhysicsConstraints(primaryPart)
 		return nil, nil
 	end
 
-	local existingVectorForce = primaryPart:FindFirstChild("VectorForce")
-	local existingAlignOrientation = primaryPart:FindFirstChild("AlignOrientation")
-
-	if existingVectorForce and existingAlignOrientation then
-		return existingAlignOrientation, existingVectorForce
-	end
-
 	local movementAttachment0 = primaryPart:FindFirstChild("MovementAttachment0")
 	if not movementAttachment0 then
 		movementAttachment0 = Instance.new("Attachment")
@@ -89,7 +82,7 @@ function MovementUtils:SetupPhysicsConstraints(primaryPart)
 	end
 
 	-- NEW PHYSICS SYSTEM
-	local vectorForce = existingVectorForce
+	local vectorForce = primaryPart:FindFirstChild("VectorForce")
 	if not vectorForce then
 		vectorForce = Instance.new("VectorForce")
 		vectorForce.Name = "VectorForce"
@@ -100,19 +93,21 @@ function MovementUtils:SetupPhysicsConstraints(primaryPart)
 		vectorForce.Parent = primaryPart
 	end
 
-	-- SMOOTH ROTATION
-	local alignOrientation = existingAlignOrientation
+	-- SMOOTH ROTATION - Always ensure correct settings to prevent flinging
+	local alignOrientation = primaryPart:FindFirstChild("AlignOrientation")
 	if not alignOrientation then
 		alignOrientation = Instance.new("AlignOrientation")
 		alignOrientation.Name = "AlignOrientation"
 		alignOrientation.Attachment0 = movementAttachment1
 		alignOrientation.Mode = Enum.OrientationAlignmentMode.OneAttachment
-		alignOrientation.CFrame = primaryPart.CFrame
-		alignOrientation.MaxTorque = math.huge
-		alignOrientation.Responsiveness = Config.Controls.Camera.Smoothness or 80
-		alignOrientation.RigidityEnabled = false -- Allow smooth interpolation via Responsiveness
 		alignOrientation.Parent = primaryPart
 	end
+	
+	-- ALWAYS apply correct settings (fixes existing constraints with bad values)
+	alignOrientation.CFrame = primaryPart.CFrame
+	alignOrientation.MaxTorque = 100000 -- Reasonable torque to prevent flinging (NOT math.huge!)
+	alignOrientation.Responsiveness = Config.Controls.Camera.Smoothness or 25 -- Lower for stability
+	alignOrientation.RigidityEnabled = false -- Allow smooth interpolation via Responsiveness
 
 	return alignOrientation, vectorForce
 end

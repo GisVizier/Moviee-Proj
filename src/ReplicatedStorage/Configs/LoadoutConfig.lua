@@ -16,17 +16,9 @@ LoadoutConfig.Slots = {
 		AllowedWeaponTypes = { "Gun", "Melee" },
 		AllowedWeapons = { "Revolver", "Knife" },
 	},
-
-	Kit = {
-		Index = 3,
-		Key = Enum.KeyCode.Three,
-		DisplayName = "Kit",
-		AllowedWeaponTypes = { "Kit" },
-		AllowedWeapons = {},
-	},
 }
 
-LoadoutConfig.SlotOrder = { "Primary", "Secondary", "Kit" }
+LoadoutConfig.SlotOrder = { "Primary", "Secondary" }
 
 LoadoutConfig.DefaultLoadout = {
 	Primary = {
@@ -39,10 +31,6 @@ LoadoutConfig.DefaultLoadout = {
 		WeaponType = "Gun",
 		WeaponName = "Revolver",
 		SkinName = "Default",
-	},
-
-	Kit = {
-		KitName = "Gojo",
 	},
 }
 

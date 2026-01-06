@@ -26,7 +26,7 @@ local CharacterLocations = require(Locations.Modules.Systems.Character.Character
 local TestMode = require(Locations.Modules.TestMode)
 local RemoteEvents = require(Locations.Modules.RemoteEvents)
 local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
-local MovementInputProcessor = require(script.Parent.MovementInputProcessor)
+local MovementInputProcessor = require(script.Parent.Parent.Input.MovementInputProcessor)
 
 -- Performance optimizations
 local math_rad = math.rad

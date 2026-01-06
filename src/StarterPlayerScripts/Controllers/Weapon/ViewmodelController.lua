@@ -36,10 +36,14 @@ ViewmodelController.PositionLerpSpeed = 25 -- How fast the viewmodel follows the
 function ViewmodelController:Init()
 	Log:RegisterCategory("VIEWMODEL", "Viewmodel rendering and management")
 
-	self.ViewmodelEffects = require(script.Parent.Parent.Systems.Viewmodel.ViewmodelEffects)
-	self.ViewmodelAnimator = require(script.Parent.Parent.Systems.Viewmodel.ViewmodelAnimator)
-	self.ViewmodelAppearance = require(script.Parent.Parent.Systems.Viewmodel.ViewmodelAppearance)
-	self.ArmReplicator = require(script.Parent.Parent.Systems.Viewmodel.ArmReplicator)
+	-- Controllers are now organized into subfolders. Systems live under PlayerScripts.Systems.
+	local systemsFolder = LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("Systems")
+	local viewmodelFolder = systemsFolder:WaitForChild("Viewmodel")
+
+	self.ViewmodelEffects = require(viewmodelFolder:WaitForChild("ViewmodelEffects"))
+	self.ViewmodelAnimator = require(viewmodelFolder:WaitForChild("ViewmodelAnimator"))
+	self.ViewmodelAppearance = require(viewmodelFolder:WaitForChild("ViewmodelAppearance"))
+	self.ArmReplicator = require(viewmodelFolder:WaitForChild("ArmReplicator"))
 
 	self.ViewmodelEffects:Init(self)
 	self.ViewmodelAnimator:Init(self)

@@ -172,6 +172,20 @@ end
 
 function RemoteReplicator:AddSnapshotToBuffer(remoteData, state, receiveTime)
 	local buffer = remoteData.SnapshotBuffer
+	if not buffer then
+		buffer = {}
+		remoteData.SnapshotBuffer = buffer
+	end
+
+	-- Initialize LastPacketTime if not set
+	if not remoteData.LastPacketTime then
+		remoteData.LastPacketTime = receiveTime
+	end
+
+	-- Initialize BufferDelay if not set
+	if not remoteData.BufferDelay then
+		remoteData.BufferDelay = ReplicationConfig.Interpolation.InterpolationDelay
+	end
 
 	-- Create snapshot entry
 	local snapshot = {
@@ -188,7 +202,7 @@ function RemoteReplicator:AddSnapshotToBuffer(remoteData, state, receiveTime)
 
 	-- Check for duplicate sequence numbers
 	for i = #buffer, 1, -1 do
-		if buffer[i].SequenceNumber == snapshot.SequenceNumber then
+		if buffer[i] and buffer[i].SequenceNumber == snapshot.SequenceNumber then
 			return -- Duplicate packet
 		end
 	end
@@ -202,17 +216,19 @@ function RemoteReplicator:AddSnapshotToBuffer(remoteData, state, receiveTime)
 	end
 
 	-- Simple adaptive buffer delay (simplified from original)
-	local timeSinceLastPacket = receiveTime - remoteData.LastPacketTime
+	-- Defensive: ensure values exist
+	local lastPacketTime = remoteData.LastPacketTime or receiveTime
+	local currentBufferDelay = remoteData.BufferDelay or 0.1
+	local interpolationDelay = ReplicationConfig.Interpolation.InterpolationDelay or 0.1
+	local maxExtrapolationTime = ReplicationConfig.Interpolation.MaxExtrapolationTime or 0.2
+
+	local timeSinceLastPacket = receiveTime - lastPacketTime
 	remoteData.LastPacketTime = receiveTime
 
 	if timeSinceLastPacket > 0.06 then -- Slow packets
-		remoteData.BufferDelay = math.min(
-			remoteData.BufferDelay + 0.005,
-			ReplicationConfig.Interpolation.MaxExtrapolationTime + ReplicationConfig.Interpolation.InterpolationDelay
-		)
+		remoteData.BufferDelay = math.min(currentBufferDelay + 0.005, maxExtrapolationTime + interpolationDelay)
 	elseif timeSinceLastPacket < 0.025 and #buffer > 5 then -- Fast packets
-		remoteData.BufferDelay =
-			math.max(remoteData.BufferDelay - 0.003, ReplicationConfig.Interpolation.InterpolationDelay)
+		remoteData.BufferDelay = math.max(currentBufferDelay - 0.003, interpolationDelay)
 	end
 end
 

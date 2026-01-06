@@ -46,21 +46,11 @@ function InventoryService:InitializePlayerLoadout(player)
 			WeaponType = defaultData.WeaponType,
 			WeaponName = defaultData.WeaponName,
 			SkinName = defaultData.SkinName or "Default",
-			KitName = defaultData.KitName,
 		}
 	end
 
 	self.PlayerLoadouts[player.UserId] = loadout
 	self.PlayerEquippedSlot[player.UserId] = "Primary"
-
-	-- Set the player's kit in KitService
-	local kitData = loadout.Kit
-	if kitData and kitData.KitName then
-		local kitService = ServiceRegistry:GetService("KitService")
-		if kitService then
-			kitService:SetPlayerKit(player, kitData.KitName)
-		end
-	end
 
 	Log:Info("INVENTORY", "Initialized loadout for player", {
 		Player = player.Name,
@@ -106,11 +96,6 @@ end
 function InventoryService:HandleWeaponSwitch(player, slotName)
 	if not LoadoutConfig.Slots[slotName] then
 		Log:Warn("INVENTORY", "Invalid slot name", { Player = player.Name, Slot = slotName })
-		return
-	end
-
-	if slotName == "Kit" then
-		Log:Debug("INVENTORY", "Cannot switch to Kit slot directly", { Player = player.Name })
 		return
 	end
 
@@ -161,7 +146,6 @@ function InventoryService:HandleLoadoutUpdate(player, slotName, weaponData)
 		WeaponType = weaponData.WeaponType,
 		WeaponName = weaponData.WeaponName,
 		SkinName = weaponData.SkinName or "Default",
-		KitName = weaponData.KitName,
 	}
 
 	self:SendLoadoutToPlayer(player)
@@ -194,8 +178,7 @@ function InventoryService:SetEquippedSlot(player, slotName)
 end
 
 function InventoryService:CanPlayerFire(player)
-	local equippedSlot = self:GetPlayerEquippedSlot(player)
-	return equippedSlot ~= "Kit"
+	return true
 end
 
 return InventoryService

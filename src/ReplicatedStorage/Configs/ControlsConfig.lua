@@ -133,7 +133,7 @@ ControlsConfig.Camera = {
 	FieldOfView = 80, -- Default FOV in degrees (Roblox default is 70)
 
 	-- Character rotation settings (AlignOrientation)
-	Smoothness = 350, -- AlignOrientation responsiveness for character rotation (higher = snappier, lower = smoother)
+	Smoothness = 50, -- AlignOrientation responsiveness for character rotation (higher = snappier, lower = smoother) - Max 100 for validation
 
 	-- Input sensitivity
 	MouseSensitivity = 0.4,
@@ -146,7 +146,7 @@ ControlsConfig.Camera = {
 	-- Angle limits and smoothing (unified - no more duplicate settings)
 	MinVerticalAngle = -80,
 	MaxVerticalAngle = 80,
-	AngleSmoothness = 267, -- Lower = smoother but more lag, Higher = snappier but less smooth. 15 is a sweet spot for buttery smooth with slight oversaturation
+	AngleSmoothness = 50, -- Lower = smoother but more lag, Higher = snappier but less smooth. Max 100 for validation
 
 	-- First person positioning
 	FirstPersonOffset = Vector3.new(0, 0.25, -1),

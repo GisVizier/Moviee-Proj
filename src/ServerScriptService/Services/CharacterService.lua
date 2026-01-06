@@ -219,23 +219,29 @@ function CharacterService:SpawnCharacter(player)
 		serverReplicator:RegisterPlayer(player)
 	end
 
-	-- Setup Humanoid for VC, bubble chat, and health
 	self:SetupHumanoid(characterModel, player)
+	self:SetupCharacterAttributes(characterModel, player)
 
-	-- NOTE: Death detection is handled CLIENT-SIDE (client has the physics-enabled Root part)
-	-- Server's HumanoidRootPart is anchored and doesn't move, so checking Y position here won't work
-
-	-- Fire event to ALL clients to setup visual parts (so everyone can see this character)
 	RemoteEvents:FireAllClients("CharacterSpawned", characterModel)
 
-	-- NOTE: Initial health sync happens in CharacterSetupComplete event handler
-	-- This ensures client's Humanoid exists after they rebuild the character
-
-	-- Mark spawn as complete
 	self.IsSpawningCharacter[player.UserId] = false
 
 	Log:Info("CHARACTER", "Character spawned", { Player = player.Name, Position = characterModel.PrimaryPart.Position })
 	return characterModel
+end
+
+function CharacterService:SetupCharacterAttributes(characterModel, player)
+	characterModel:SetAttribute("PlayerUserId", player.UserId)
+	characterModel:SetAttribute("SpawnTime", tick())
+	characterModel:SetAttribute("IsPlayerCharacter", true)
+	
+	local humanoid = CharacterLocations:GetHumanoidInstance(characterModel)
+	if humanoid then
+		humanoid:SetAttribute("MaxHealth", humanoid.MaxHealth)
+		humanoid:SetAttribute("Health", humanoid.Health)
+	end
+	
+	Log:Debug("CHARACTER", "Character attributes set", { Player = player.Name })
 end
 
 function CharacterService:RemoveCharacter(player)

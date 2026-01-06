@@ -101,13 +101,34 @@ if isClient then
 	local uiFolder = safeWaitForChild(Locations.Services.StarterPlayerScripts, "UI", 5)
 
 	if controllersFolder then
+		-- Helper function to find controller in subfolders
+		local function findController(name)
+			-- Try direct child first
+			local directChild = controllersFolder:FindFirstChild(name)
+			if directChild and directChild:IsA("ModuleScript") then
+				return directChild
+			end
+
+			-- Search in subfolders
+			for _, child in ipairs(controllersFolder:GetChildren()) do
+				if child:IsA("Folder") then
+					local module = child:FindFirstChild(name)
+					if module and module:IsA("ModuleScript") then
+						return module
+					end
+				end
+			end
+
+			return nil
+		end
+
 		Locations.Client.Controllers = {
-			CameraController = controllersFolder.CameraController,
-			CharacterController = controllersFolder.CharacterController,
-			CharacterSetup = controllersFolder.CharacterSetup,
-			InputManager = controllersFolder.InputManager,
-			AnimationController = controllersFolder.AnimationController,
-			InteractableController = controllersFolder.InteractableController,
+			CameraController = findController("CameraController"),
+			CharacterController = findController("CharacterController"),
+			CharacterSetup = findController("CharacterSetup"),
+			InputManager = findController("InputManager"),
+			AnimationController = findController("AnimationController"),
+			InteractableController = findController("InteractableController"),
 		}
 	else
 		Locations.Client.Controllers = {}

@@ -100,6 +100,9 @@ ReplicationConfig.Interpolation = {
 	-- Velocity-based prediction
 	UseVelocityPrediction = true, -- Use velocity for smoother prediction between states
 	VelocityBlendFactor = 0.7, -- How much to trust velocity vs pure position lerp (0.0-1.0)
+	
+	-- Extrapolation (predict future position when packets are delayed)
+	MaxExtrapolationTime = 0.2, -- Maximum time to extrapolate forward (seconds)
 }
 
 -- =============================================================================

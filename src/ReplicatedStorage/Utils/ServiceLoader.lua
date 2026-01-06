@@ -20,6 +20,27 @@ local function getTestMode()
 	return TestMode
 end
 
+-- Helper function to find module in container (supports subfolders)
+local function findModule(container, moduleName)
+	-- Try direct child first
+	local directChild = container:FindFirstChild(moduleName)
+	if directChild and directChild:IsA("ModuleScript") then
+		return directChild
+	end
+	
+	-- Search in subfolders
+	for _, child in ipairs(container:GetChildren()) do
+		if child:IsA("Folder") then
+			local module = child:FindFirstChild(moduleName)
+			if module and module:IsA("ModuleScript") then
+				return module
+			end
+		end
+	end
+	
+	return nil
+end
+
 function ServiceLoader:LoadModules(container, moduleNames, moduleType)
 	local loaded = {}
 	local log = getLogService()
@@ -28,7 +49,14 @@ function ServiceLoader:LoadModules(container, moduleNames, moduleType)
 
 	for _, moduleName in pairs(moduleNames) do
 		local success, module = pcall(function()
-			return require(container:WaitForChild(moduleName))
+			-- Try to find module (supports subfolders)
+			local moduleScript = findModule(container, moduleName)
+			if moduleScript then
+				return require(moduleScript)
+			else
+				-- Fallback to WaitForChild for backwards compatibility
+				return require(container:WaitForChild(moduleName))
+			end
 		end)
 
 		if success then

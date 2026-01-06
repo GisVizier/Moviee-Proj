@@ -78,6 +78,7 @@ GameplayConfig.Character = {
 	-- Crouching stats
 	CrouchHeightReduction = 2,
 	CrouchSpeed = 8,
+	CrouchSpeedReduction = 0.5, -- Speed multiplier when crouching (0.5 = 50% speed)
 
 	-- Directional animations (camera relative)
 	DirectionalAnimations = {

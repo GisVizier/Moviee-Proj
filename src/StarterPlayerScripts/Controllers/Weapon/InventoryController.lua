@@ -49,7 +49,7 @@ function InventoryController:SetupInputListeners()
 
 		if LoadoutConfig.Switching.EnableNumberKeys then
 			local slotName, _ = LoadoutConfig:GetSlotByKey(input.KeyCode)
-			if slotName and slotName ~= "Kit" then
+			if slotName then
 				self:RequestWeaponSwitch(slotName)
 			end
 		end
@@ -217,7 +217,7 @@ function InventoryController:GetSlotData(slotName)
 end
 
 function InventoryController:IsWeaponEquipped()
-	return self.EquippedSlot and self.EquippedSlot ~= "Kit"
+	return self.EquippedSlot ~= nil
 end
 
 function InventoryController:CanFire()

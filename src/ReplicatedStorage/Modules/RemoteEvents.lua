@@ -105,15 +105,6 @@ local EVENT_DEFINITIONS = {
 	{ name = "SwitchWeapon", description = "Client requests to switch weapon slot" },
 	{ name = "WeaponSwitched", description = "Server confirms weapon switch to client" },
 	{ name = "UpdateLoadoutSlot", description = "Client requests to change weapon in a slot" },
-
-	{ name = "UseAbility", description = "Client requests to use kit ability" },
-	{ name = "AbilityUsed", description = "Server confirms ability usage" },
-	{ name = "AbilityCooldownUpdate", description = "Server sends cooldown update to client" },
-	{ name = "UseUltimate", description = "Client requests to use ultimate" },
-	{ name = "UltimateUsed", description = "Server confirms ultimate usage" },
-	{ name = "UltChargeUpdate", description = "Server sends ult charge update to client" },
-	{ name = "GrantUltCharge", description = "Server grants ult charge to player" },
-	{ name = "ResetUltCharge", description = "Server resets ult charge for player" },
 }
 
 function RemoteEvents:Init()

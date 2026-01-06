@@ -23,7 +23,7 @@ local MovementUtils = require(Locations.Modules.Systems.Movement.MovementUtils)
 local SlidingSystem = require(Locations.Modules.Systems.Movement.SlidingSystem)
 local CrouchUtils = require(Locations.Modules.Systems.Character.CrouchUtils)
 local RigManager = require(Locations.Modules.Systems.Character.RigManager)
-local MovementInputProcessor = require(script.Parent.MovementInputProcessor)
+local MovementInputProcessor = require(script.Parent.Parent.Input.MovementInputProcessor)
 
 -- Constants
 local LocalPlayer = Players.LocalPlayer
