@@ -75,6 +75,11 @@ SlidingSystem.SlidingState = SlidingState
 -- Connections
 SlidingSystem.SlideUpdateConnection = nil
 
+-- Trail effect
+SlidingSystem.SlideTrail = nil
+SlidingSystem.TrailAttachment0 = nil
+SlidingSystem.TrailAttachment1 = nil
+
 -- Sound cooldown to prevent spam
 SlidingSystem.LastLandingBoostSoundTime = 0
 SlidingSystem.LandingBoostSoundCooldown = 0.1 -- 100ms cooldown
@@ -89,6 +94,97 @@ function SlidingSystem:Init()
 	SlidingState:Init(self)
 
 	LogService:Info("SLIDING", "SlidingSystem initialized with modular architecture")
+end
+
+function SlidingSystem:CreateSlideTrail()
+	if not self.Character or not self.PrimaryPart then
+		return
+	end
+	
+	-- Remove any existing trail first
+	self:RemoveSlideTrail()
+	
+	-- Create folder to store trail parts
+	local trailFolder = Instance.new("Folder")
+	trailFolder.Name = "SlideTrailParts"
+	trailFolder.Parent = workspace
+	self.TrailFolder = trailFolder
+	
+	-- Start spawning parts every 0.1 seconds
+	self.TrailSpawnConnection = game:GetService("RunService").Heartbeat:Connect(function()
+		if not self.IsSliding or not self.PrimaryPart then
+			return
+		end
+		
+		-- Only spawn every ~0.1 seconds
+		local currentTime = tick()
+		if not self.LastTrailSpawnTime then
+			self.LastTrailSpawnTime = 0
+		end
+		
+		if currentTime - self.LastTrailSpawnTime < 0.1 then
+			return
+		end
+		self.LastTrailSpawnTime = currentTime
+		
+		-- Get center position from PrimaryPart (Root)
+		local spawnPosition = self.PrimaryPart.Position
+		
+		-- Create trail part
+		local trailPart = Instance.new("Part")
+		trailPart.Name = "SlideTrailPart"
+		trailPart.Size = Vector3.new(1.5, 0.5, 1.5) -- Bigger block
+		trailPart.Position = spawnPosition
+		trailPart.Anchored = true
+		trailPart.CanCollide = false
+		trailPart.CanQuery = false
+		trailPart.CanTouch = false
+		trailPart.CastShadow = false
+		trailPart.Material = Enum.Material.Neon
+		trailPart.Color = Color3.fromRGB(255, 50, 50) -- Red
+		trailPart.Transparency = 0.3
+		trailPart.Parent = trailFolder
+		
+		-- Fade out and destroy after 10 seconds
+		task.spawn(function()
+			local fadeTime = 10.0
+			local startTime = tick()
+			
+			while tick() - startTime < fadeTime do
+				local elapsed = tick() - startTime
+				local alpha = elapsed / fadeTime
+				trailPart.Transparency = 0.3 + (0.7 * alpha)
+				trailPart.Size = trailPart.Size * 0.995 -- Shrink slightly
+				task.wait(0.05)
+			end
+			
+			if trailPart and trailPart.Parent then
+				trailPart:Destroy()
+			end
+		end)
+	end)
+end
+
+function SlidingSystem:RemoveSlideTrail()
+	-- Disconnect spawn connection
+	if self.TrailSpawnConnection then
+		self.TrailSpawnConnection:Disconnect()
+		self.TrailSpawnConnection = nil
+	end
+	
+	-- Clear last spawn time
+	self.LastTrailSpawnTime = nil
+	
+	-- Clean up existing trail parts (let them fade naturally)
+	-- Don't destroy folder immediately so parts can finish fading
+	if self.TrailFolder then
+		task.delay(12, function()
+			if self.TrailFolder and self.TrailFolder.Parent then
+				self.TrailFolder:Destroy()
+			end
+		end)
+		self.TrailFolder = nil
+	end
 end
 
 function SlidingSystem:PlayLandingBoostSound()
@@ -230,38 +326,41 @@ function SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
 	local airborneBonus = 0
 
 	if wasBuffered then
-		-- Calculate landing boost from buffered slide airborne time
-		local airTime = tick() - self.AirborneStartTime
-		-- Use peak height for consistent boost calculation (same as active slides)
-		local fallDistance = self.AirbornePeakY - self.PrimaryPart.Position.Y
+		-- Calculate landing boost from buffered slide airborne time (if enabled)
+		local landingBoostConfig = Config.Gameplay.Sliding.LandingBoost
+		if landingBoostConfig.Enabled ~= false then -- Default to true for backwards compat
+			local airTime = tick() - self.AirborneStartTime
+			-- Use peak height for consistent boost calculation (same as active slides)
+			local fallDistance = self.AirbornePeakY - self.PrimaryPart.Position.Y
 
-		if
-			airTime > Config.Gameplay.Sliding.LandingBoost.MinAirTime
-			and fallDistance > Config.Gameplay.Sliding.LandingBoost.MinFallDistance
-		then
-			-- Check slope angle at landing position to determine boost multiplier
-			local _, _, slopeDegrees =
-				MovementUtils:CheckGroundedWithSlope(self.Character, self.PrimaryPart, self.RaycastParams)
-			local slopeMultiplier
-			if slopeDegrees >= Config.Gameplay.Sliding.LandingBoost.SlopeThreshold then
-				-- Landing on a slope - use full boost
-				slopeMultiplier = Config.Gameplay.Sliding.LandingBoost.SlopeBoostMultiplier
-			else
-				-- Landing on flat ground - use reduced boost
-				slopeMultiplier = Config.Gameplay.Sliding.LandingBoost.FlatBoostMultiplier
+			if
+				airTime > landingBoostConfig.MinAirTime
+				and fallDistance > landingBoostConfig.MinFallDistance
+			then
+				-- Check slope angle at landing position to determine boost multiplier
+				local _, _, slopeDegrees =
+					MovementUtils:CheckGroundedWithSlope(self.Character, self.PrimaryPart, self.RaycastParams)
+				local slopeMultiplier
+				if slopeDegrees >= landingBoostConfig.SlopeThreshold then
+					-- Landing on a slope - use full boost
+					slopeMultiplier = landingBoostConfig.SlopeBoostMultiplier
+				else
+					-- Landing on flat ground - use reduced boost
+					slopeMultiplier = landingBoostConfig.FlatBoostMultiplier
+				end
+
+				local baseBonus = fallDistance * landingBoostConfig.BoostMultiplier
+				airborneBonus = math.min(baseBonus * slopeMultiplier, landingBoostConfig.MaxBoost)
+				LogService:Info("SLIDING", "Buffered slide landing boost", {
+					AirTime = airTime,
+					FallDistance = fallDistance,
+					PeakY = self.AirbornePeakY,
+					CurrentY = self.PrimaryPart.Position.Y,
+					Bonus = airborneBonus,
+					SlopeDegrees = math.floor(slopeDegrees * 10) / 10,
+					SlopeMultiplier = slopeMultiplier,
+				})
 			end
-
-			local baseBonus = fallDistance * Config.Gameplay.Sliding.LandingBoost.BoostMultiplier
-			airborneBonus = math.min(baseBonus * slopeMultiplier, Config.Gameplay.Sliding.LandingBoost.MaxBoost)
-			LogService:Info("SLIDING", "Buffered slide landing boost", {
-				AirTime = airTime,
-				FallDistance = fallDistance,
-				PeakY = self.AirbornePeakY,
-				CurrentY = self.PrimaryPart.Position.Y,
-				Bonus = airborneBonus,
-				SlopeDegrees = math.floor(slopeDegrees * 10) / 10,
-				SlopeMultiplier = slopeMultiplier,
-			})
 		end
 
 		-- Use current movement direction instead of buffered direction
@@ -290,10 +389,31 @@ function SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
 	self.SlideDirection = slideDirection
 	self.OriginalSlideDirection = slideDirection
 
+	-- IMPULSE SLIDE: Apply explosive speed boost ("The Pop")
+	local impulseConfig = Config.Gameplay.Sliding.ImpulseSlide
+	if impulseConfig and impulseConfig.Enabled then
+		local mass = self.PrimaryPart.AssemblyMass
+		local impulseMagnitude = mass * impulseConfig.ImpulsePower
+		local impulseVector = slideDirection * impulseMagnitude
+
+		-- Apply instant physics burst
+		self.PrimaryPart:ApplyImpulse(impulseVector)
+
+		-- Zero friction for gliding
+		local glideProps = PhysicalProperties.new(0.01, impulseConfig.SlideFriction, 0, 100, 100)
+		self.PrimaryPart.CustomPhysicalProperties = glideProps
+
+		-- Debug output
+		print("Slide Impulse Applied:", impulseMagnitude)
+	end
+
 	-- Play landing boost sound if airborne bonus was applied
 	if airborneBonus > 0 then
 		self:PlayLandingBoostSound()
 	end
+
+	-- CREATE SLIDE TRAIL EFFECT
+	self:CreateSlideTrail()
 
 	-- Clear buffered state and set cooldown skip flag
 	if wasBuffered then
@@ -356,6 +476,11 @@ function SlidingSystem:StopSlide(transitionToCrouch, _removeVisualCrouchImmediat
 	self.SlideDirection = Vector3.new(0, 0, 0)
 	self.OriginalSlideDirection = Vector3.new(0, 0, 0)
 
+	-- RESET friction after slide ends (stop gliding)
+	if self.PrimaryPart then
+		self.PrimaryPart.CustomPhysicalProperties = nil -- Resets to default
+	end
+
 	-- Reset airborne tracking
 	self.IsAirborne = false
 	self.AirborneStartTime = 0
@@ -371,6 +496,9 @@ function SlidingSystem:StopSlide(transitionToCrouch, _removeVisualCrouchImmediat
 		self.SlideUpdateConnection:Disconnect()
 		self.SlideUpdateConnection = nil
 	end
+
+	-- REMOVE SLIDE TRAIL EFFECT
+	self:RemoveSlideTrail()
 
 	-- Restore default responsiveness after slide ends
 	if self.AlignOrientation then
@@ -388,6 +516,13 @@ function SlidingSystem:StopSlide(transitionToCrouch, _removeVisualCrouchImmediat
 	if transitionToCrouch then
 		MovementStateManager:TransitionTo(MovementStateManager.States.Crouching)
 	else
+		-- EXPLICIT VISUAL CROUCH REMOVAL: Ensure crouch visuals are removed when not crouching
+		-- This fixes the bug where camera stays at crouch height after slide cancel
+		local CrouchUtils = require(Locations.Modules.Systems.Character.CrouchUtils)
+		if self.Character and CrouchUtils:IsVisuallycrouched(self.Character) then
+			CrouchUtils:RemoveVisualCrouch(self.Character)
+		end
+		
 		-- Check if player is still holding sprint key or has auto-sprint enabled
 		local shouldRestoreSprint = false
 		if self.CharacterController then
@@ -464,32 +599,35 @@ function SlidingSystem:UpdateSlide(deltaTime)
 
 		self.HasLandedAfterJumpCancel = self.JumpCancelPerformed
 
-		-- Apply landing boost for active slides (same logic as buffered slides, always use main Sliding config)
-		if
-			airTime > Config.Gameplay.Sliding.LandingBoost.MinAirTime
-			and fallDistance > Config.Gameplay.Sliding.LandingBoost.MinFallDistance
-		then
-			-- Check slope angle at landing position to determine boost multiplier
-			local _, _, slopeDegrees =
-				MovementUtils:CheckGroundedWithSlope(self.Character, self.PrimaryPart, self.RaycastParams)
-			local slopeMultiplier
-			if slopeDegrees >= Config.Gameplay.Sliding.LandingBoost.SlopeThreshold then
-				-- Landing on a slope - use full boost
-				slopeMultiplier = Config.Gameplay.Sliding.LandingBoost.SlopeBoostMultiplier
-			else
-				-- Landing on flat ground - use reduced boost
-				slopeMultiplier = Config.Gameplay.Sliding.LandingBoost.FlatBoostMultiplier
+		-- Apply landing boost for active slides (only if enabled)
+		local landingBoostConfig = Config.Gameplay.Sliding.LandingBoost
+		if landingBoostConfig.Enabled ~= false then -- Default to true for backwards compat
+			if
+				airTime > landingBoostConfig.MinAirTime
+				and fallDistance > landingBoostConfig.MinFallDistance
+			then
+				-- Check slope angle at landing position to determine boost multiplier
+				local _, _, slopeDegrees =
+					MovementUtils:CheckGroundedWithSlope(self.Character, self.PrimaryPart, self.RaycastParams)
+				local slopeMultiplier
+				if slopeDegrees >= landingBoostConfig.SlopeThreshold then
+					-- Landing on a slope - use full boost
+					slopeMultiplier = landingBoostConfig.SlopeBoostMultiplier
+				else
+					-- Landing on flat ground - use reduced boost
+					slopeMultiplier = landingBoostConfig.FlatBoostMultiplier
+				end
+
+				local baseLandingBoost = fallDistance * landingBoostConfig.BoostMultiplier
+				local landingBoost =
+					math.min(baseLandingBoost * slopeMultiplier, landingBoostConfig.MaxBoost)
+
+				-- Apply landing boost (momentum preservation only for slide start, not active slide landings)
+				self.SlideVelocity = self.SlideVelocity + landingBoost
+
+				-- Play landing boost sound
+				self:PlayLandingBoostSound()
 			end
-
-			local baseLandingBoost = fallDistance * Config.Gameplay.Sliding.LandingBoost.BoostMultiplier
-			local landingBoost =
-				math.min(baseLandingBoost * slopeMultiplier, Config.Gameplay.Sliding.LandingBoost.MaxBoost)
-
-			-- Apply landing boost (momentum preservation only for slide start, not active slide landings)
-			self.SlideVelocity = self.SlideVelocity + landingBoost
-
-			-- Play landing boost sound
-			self:PlayLandingBoostSound()
 		end
 	end
 
@@ -509,9 +647,40 @@ function SlidingSystem:UpdateSlide(deltaTime)
 			self.SlideVelocity = self.SlideVelocity * (1 - airResistance * cappedDeltaTime)
 		end
 
-		-- Apply constant downward force to make airborne slides less floaty
-		local currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+		-- SLIDE TIMEOUT: Force player down if airborne too long during slide
+		local slideTimeoutConfig = Config.Gameplay.SlideTimeout
 		local downforce = Config.Gameplay.Character.AirborneSlideDownforce or 50
+		local currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+
+		if slideTimeoutConfig and slideTimeoutConfig.Enabled then
+			local airborneTime = tick() - self.AirborneStartTime
+			
+			-- Check airborne threshold
+			if airborneTime > slideTimeoutConfig.AirborneThreshold then
+				-- Apply strong downward force to get player to ground
+				downforce = math.abs(slideTimeoutConfig.DownForce) -- Ensure positive value for subtraction
+			end
+			
+			-- MOVEMENT CHECK: Cancel slide if not moving horizontally
+			-- Run check at configured interval
+			if not self.LastDistanceCheckTime or (tick() - self.LastDistanceCheckTime) > slideTimeoutConfig.DistanceCheckInterval then
+				self.LastDistanceCheckTime = tick()
+				
+				local currentPos = self.PrimaryPart.Position
+				if self.LastCheckPosition then
+					local distanceMoved = (Vector3.new(currentPos.X, 0, currentPos.Z) - Vector3.new(self.LastCheckPosition.X, 0, self.LastCheckPosition.Z)).Magnitude
+					
+					-- If barely moved, cancel slide
+					if distanceMoved < (slideTimeoutConfig.MinMovementDistance * slideTimeoutConfig.DistanceCheckInterval) then
+						self:StopSlide(true)
+						return
+					end
+				end
+				self.LastCheckPosition = currentPos
+			end
+		end
+
+		-- Apply downward force
 		local newYVelocity = currentVelocity.Y - (downforce * cappedDeltaTime)
 
 		-- Preserve horizontal velocity, only modify vertical

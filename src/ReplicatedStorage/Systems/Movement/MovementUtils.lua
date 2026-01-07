@@ -270,6 +270,301 @@ function MovementUtils:IsMovingIntoSteepSlope(character, primaryPart, raycastPar
 	return movementDot < -0.1 -- Small threshold to avoid edge cases
 end
 
+function MovementUtils:CheckWallCollision(primaryPart, movementDirection, raycastParams)
+	if not primaryPart or not movementDirection then
+		return false, nil
+	end
+
+	local jumpConfig = Config.Gameplay.Character.Jump
+	if not jumpConfig or not jumpConfig.WallRaycast or not jumpConfig.WallRaycast.Enabled then
+		return false, nil
+	end
+
+	local horizontalDirection = Vector3.new(movementDirection.X, 0, movementDirection.Z)
+	if horizontalDirection.Magnitude < 0.01 then
+		return false, nil
+	end
+	horizontalDirection = horizontalDirection.Unit
+
+	local rayDistance = jumpConfig.WallRaycast.RayDistance
+	local minWallAngle = jumpConfig.WallRaycast.MinWallAngle or 75
+
+	local rayOrigin = primaryPart.Position
+	local rayDirection = horizontalDirection * rayDistance
+
+	local params = raycastParams
+	if not params then
+		params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { primaryPart.Parent }
+		params.RespectCanCollide = true
+	end
+
+	local result = workspace:Raycast(rayOrigin, rayDirection, params)
+	if not result then
+		return false, nil
+	end
+
+	local wallNormal = result.Normal
+	local worldUp = Vector3.new(0, 1, 0)
+	local wallAngle = math.deg(math.acos(math.clamp(math.abs(wallNormal:Dot(worldUp)), 0, 1)))
+
+	if wallAngle < minWallAngle then
+		return false, nil
+	end
+
+	return true, wallNormal
+end
+
+function MovementUtils:GetValidMovementDirection(primaryPart, desiredDirection, raycastParams, isGrounded)
+	if not primaryPart or not desiredDirection then
+		return desiredDirection
+	end
+
+	if isGrounded then
+		return desiredDirection
+	end
+
+	local jumpConfig = Config.Gameplay.Character.Jump
+	if not jumpConfig or not jumpConfig.WallRaycast or not jumpConfig.WallRaycast.Enabled then
+		return desiredDirection
+	end
+
+	local isBlocked, wallNormal = self:CheckWallCollision(primaryPart, desiredDirection, raycastParams)
+	if not isBlocked or not wallNormal then
+		return desiredDirection
+	end
+
+	local horizontalNormal = Vector3.new(wallNormal.X, 0, wallNormal.Z)
+	if horizontalNormal.Magnitude < 0.01 then
+		return desiredDirection
+	end
+	horizontalNormal = horizontalNormal.Unit
+
+	local horizontalDesired = Vector3.new(desiredDirection.X, 0, desiredDirection.Z)
+	local desiredMagnitude = horizontalDesired.Magnitude
+	if desiredMagnitude < 0.01 then
+		return desiredDirection
+	end
+
+	local slideDirection = desiredDirection - (desiredDirection:Dot(horizontalNormal)) * horizontalNormal
+	local slideMag = slideDirection.Magnitude
+	if slideMag < 0.01 then
+		return Vector3.new(0, desiredDirection.Y, 0)
+	end
+
+	local horizontalSlide = Vector3.new(slideDirection.X, 0, slideDirection.Z)
+	if horizontalSlide.Magnitude > 0.01 then
+		horizontalSlide = horizontalSlide.Unit * desiredMagnitude
+	end
+
+	return Vector3.new(horizontalSlide.X, desiredDirection.Y, horizontalSlide.Z)
+end
+
+-- WALL STOP: Check if trying to move into a wall using INPUT direction and stop completely
+function MovementUtils:CheckWallStop(primaryPart, raycastParams, moveDirection)
+	if not primaryPart then
+		return false
+	end
+
+	local wallStopConfig = Config.Gameplay.Character.WallStop
+	if not wallStopConfig or not wallStopConfig.Enabled then
+		return false
+	end
+
+	-- Use INPUT direction (where player is TRYING to move), not velocity
+	-- This ensures wall detection works even when velocity is 0 (already stopped)
+	if not moveDirection then
+		return false
+	end
+	
+	local horizontalMoveDir = Vector3.new(moveDirection.X, 0, moveDirection.Z)
+	
+	if horizontalMoveDir.Magnitude < 0.1 then
+		return false -- Not trying to move
+	end
+	
+	local moveDirectionUnit = horizontalMoveDir.Unit
+	local rayOrigin = primaryPart.Position
+	local rayDirection = moveDirectionUnit * wallStopConfig.RayDistance
+
+	local params = raycastParams
+	if not params then
+		params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { primaryPart.Parent }
+		params.RespectCanCollide = true
+	end
+
+	local result = workspace:Raycast(rayOrigin, rayDirection, params)
+	if not result then
+		return false
+	end
+
+	-- Check if it's actually a wall (steep enough angle)
+	local wallNormal = result.Normal
+	local worldUp = Vector3.new(0, 1, 0)
+	local wallAngle = math.deg(math.acos(math.clamp(math.abs(wallNormal:Dot(worldUp)), 0, 1)))
+	
+	local minWallAngle = wallStopConfig.MinWallAngle or 70
+	if wallAngle < minWallAngle then
+		return false -- Not steep enough, it's a slope
+	end
+	
+	-- Check if we're actually moving TOWARD the wall (not parallel)
+	-- Dot product: negative = moving toward wall, positive = moving away
+	local horizontalNormal = Vector3.new(wallNormal.X, 0, wallNormal.Z)
+	if horizontalNormal.Magnitude > 0.01 then
+		horizontalNormal = horizontalNormal.Unit
+		local movingTowardWall = moveDirectionUnit:Dot(horizontalNormal) < -0.3 -- More than 30% toward wall
+		if not movingTowardWall then
+			return false -- Moving parallel or away from wall
+		end
+	end
+
+	return true -- Wall detected in movement direction, trying to move into it
+end
+
+-- STICKY GROUND: Apply downward force to keep player attached to surfaces when moving
+-- Uses both straight-down and forward-down raycasts to catch upcoming slopes
+function MovementUtils:ApplyStickyGround(primaryPart, raycastParams, lastJumpTime)
+	if not primaryPart then
+		return 0
+	end
+
+	local stickyConfig = Config.Gameplay.Character.StickyGround
+	if not stickyConfig or not stickyConfig.Enabled then
+		return 0
+	end
+
+	-- Don't apply sticky force shortly after jumping
+	local currentTime = tick()
+	local jumpBreakTime = stickyConfig.JumpBreakTime or 0.15
+	if lastJumpTime and (currentTime - lastJumpTime) < jumpBreakTime then
+		return 0
+	end
+
+	-- Check if moving fast enough horizontally
+	local currentVelocity = primaryPart.AssemblyLinearVelocity
+	local horizontalVelocity = Vector3.new(currentVelocity.X, 0, currentVelocity.Z)
+	local horizontalSpeed = horizontalVelocity.Magnitude
+	local minSpeed = stickyConfig.MinSpeed or 5
+	local maxSpeed = stickyConfig.MaxSpeed or 9999 -- No max by default
+	
+	if horizontalSpeed < minSpeed then
+		return 0, nil -- Not moving fast enough
+	end
+	
+	-- Don't stick if moving TOO fast (high speed threshold)
+	if horizontalSpeed > maxSpeed then
+		return 0, nil -- Moving too fast, don't apply sticky
+	end
+
+	-- Don't apply if moving upward (jumping/launched)
+	if currentVelocity.Y > 3 then
+		return 0, nil
+	end
+
+	local params = raycastParams
+	if not params then
+		params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { primaryPart.Parent }
+		params.RespectCanCollide = true
+	end
+
+	local rayOrigin = primaryPart.Position
+	local rayDistance = stickyConfig.RayDistance or 8
+	
+	-- RAYCAST 1: Straight down
+	local downRayDirection = Vector3.new(0, -rayDistance, 0)
+	local downResult = workspace:Raycast(rayOrigin, downRayDirection, params)
+	
+	-- RAYCAST 2: Forward-down (predict upcoming surfaces)
+	local forwardDownResult = nil
+	if horizontalSpeed > 3 then
+		local moveDir = horizontalVelocity.Unit
+		local forwardDownDirection = (moveDir * rayDistance) + Vector3.new(0, -rayDistance, 0)
+		forwardDownResult = workspace:Raycast(rayOrigin, forwardDownDirection, params)
+	end
+	
+	-- If neither raycast hit, no ground nearby
+	if not downResult and not forwardDownResult then
+		return 0, nil
+	end
+	
+	-- Get the best ground position (closer one)
+	local groundY = nil
+	if downResult then
+		groundY = downResult.Position.Y
+	end
+	if forwardDownResult then
+		local forwardGroundY = forwardDownResult.Position.Y
+		if not groundY or forwardGroundY > groundY then
+			groundY = forwardGroundY -- Use higher ground (upcoming slope)
+		end
+	end
+	
+	-- Calculate force based on speed (faster = stronger pull)
+	local baseForce = stickyConfig.StickForce or 180
+	local speedMultiplier = stickyConfig.SpeedMultiplier or 1.5
+	local maxSpeedBonus = stickyConfig.MaxSpeedBonus or 80
+	local speedBonus = math.min(horizontalSpeed * speedMultiplier, maxSpeedBonus)
+	
+	return baseForce + speedBonus, groundY
+end
+
+-- DEPRECATED: DeflectOffWall - replaced by WallStop
+function MovementUtils:DeflectOffWall(primaryPart, moveDirection, raycastParams)
+	if not primaryPart or not moveDirection then
+		return moveDirection
+	end
+
+	local glanceConfig = Config.Gameplay.Character.WallGlancing
+	if not glanceConfig or not glanceConfig.Enabled then
+		return moveDirection
+	end
+
+	local horizontalMove = Vector3.new(moveDirection.X, 0, moveDirection.Z)
+	if horizontalMove.Magnitude < 0.01 then
+		return moveDirection
+	end
+	horizontalMove = horizontalMove.Unit
+
+	local rayOrigin = primaryPart.Position
+	local rayDirection = horizontalMove * glanceConfig.RayDistance
+
+	local params = raycastParams
+	if not params then
+		params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { primaryPart.Parent }
+		params.RespectCanCollide = true
+	end
+
+	local result = workspace:Raycast(rayOrigin, rayDirection, params)
+	if not result then
+		return moveDirection
+	end
+
+	local wallNormal = result.Normal
+	local horizontalNormal = Vector3.new(wallNormal.X, 0, wallNormal.Z)
+	if horizontalNormal.Magnitude < 0.01 then
+		return moveDirection
+	end
+	horizontalNormal = horizontalNormal.Unit
+
+	local moveMagnitude = moveDirection.Magnitude
+	local projected = moveDirection - (moveDirection:Dot(horizontalNormal)) * horizontalNormal
+	
+	if projected.Magnitude < 0.01 then
+		return Vector3.new(0, moveDirection.Y, 0)
+	end
+
+	local deflected = projected.Unit * moveMagnitude * glanceConfig.DeflectionStrength
+	return Vector3.new(deflected.X, moveDirection.Y, deflected.Z)
+end
+
 function MovementUtils:CalculateMovementForce(
 	inputVector,
 	currentVelocity,
@@ -318,8 +613,37 @@ function MovementUtils:CalculateMovementForce(
 
 	local currentHorizontalVel = Vector3.new(currentVelocity.X, 0, currentVelocity.Z)
 
-	-- Always target walk speed (or crouch speed) - no momentum preservation
-	local desiredVelocity = inputVector.Unit * effectiveWalkSpeed
+	-- Apply wall raycast for airborne movement blocking
+	local adjustedInput = inputVector
+	if not isGrounded and primaryPart then
+		adjustedInput = self:GetValidMovementDirection(primaryPart, inputVector, raycastParams, isGrounded)
+	end
+
+	-- RIVALS-STYLE MOMENTUM PRESERVATION (bouncy landings)
+	local desiredVelocity
+	local landingConfig = Config.Gameplay.Character.LandingMomentum
+
+	-- Check if we should preserve landing momentum
+	local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
+	local characterController = ServiceRegistry:GetController("CharacterController")
+	local shouldPreserveMomentum = false
+
+	if landingConfig and landingConfig.Enabled and characterController and characterController.JustLanded then
+		local minSpeed = landingConfig.MinPreservationSpeed or 15
+		local horizontalSpeed = currentHorizontalVel.Magnitude
+
+		-- Only preserve if landing faster than threshold
+		if horizontalSpeed > minSpeed then
+			shouldPreserveMomentum = true
+			local preservationMultiplier = landingConfig.PreservationMultiplier or 0.8
+			desiredVelocity = currentHorizontalVel * preservationMultiplier
+		end
+	end
+
+	-- Fall back to normal walk speed targeting if not preserving momentum
+	if not shouldPreserveMomentum then
+		desiredVelocity = adjustedInput.Unit * effectiveWalkSpeed
+	end
 
 	local velocityDifference = desiredVelocity - currentHorizontalVel
 

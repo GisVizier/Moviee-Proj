@@ -206,29 +206,109 @@ function SlidingPhysics:ApplySlideVelocity(deltaTime)
 	-- Get current Y velocity to preserve gravity/jumping
 	local currentVelocity = self.SlidingSystem.PrimaryPart.AssemblyLinearVelocity
 
-	-- Add slope adhesion for better ground-hugging like original
-	local yVelocity = currentVelocity.Y
-
-	-- Check for ground and apply slope adhesion
-	local groundRay = workspace:Raycast(
-		self.SlidingSystem.PrimaryPart.Position,
-		-self.SlidingSystem.PrimaryPart.CFrame.UpVector * Config.Gameplay.Sliding.GroundCheckDistance,
-		self.SlidingSystem.RaycastParams
-	)
-
-	if groundRay then
-		local groundNormal = groundRay.Normal
-		local slopeAngle = math.acos(math.clamp(groundNormal:Dot(Vector3.new(0, 1, 0)), -1, 1))
-		local slopeDegrees = math.deg(slopeAngle)
-
-		-- Apply slight downward force on slopes for better adhesion (now deltaTime-scaled)
-		if slopeDegrees > 2 then
-			local adhesionStrength = math.sin(slopeAngle) * 1.2
-			yVelocity = yVelocity - (adhesionStrength * deltaTime)
+	-- WALL COLLISION CHECK: Detect walls in slide direction and deflect
+	local horizontalSlideDir = Vector3.new(slideVelocityVector.X, 0, slideVelocityVector.Z)
+	if horizontalSlideDir.Magnitude > 0.1 then
+		horizontalSlideDir = horizontalSlideDir.Unit
+		local wallRayOrigin = self.SlidingSystem.PrimaryPart.Position
+		local wallRayDirection = horizontalSlideDir * (Config.Gameplay.Sliding.WallDetection.RayDistance or 2.2)
+		local wallResult = workspace:Raycast(wallRayOrigin, wallRayDirection, self.SlidingSystem.RaycastParams)
+		
+		if wallResult then
+			local wallNormal = wallResult.Normal
+			local worldUp = Vector3.new(0, 1, 0)
+			local wallAngle = math.deg(math.acos(math.clamp(math.abs(wallNormal:Dot(worldUp)), 0, 1)))
+			
+			-- Only treat as wall if steep enough (not a slope)
+			local minWallAngle = Config.Gameplay.Sliding.WallDetection.MinWallAngle or 60
+			if wallAngle >= minWallAngle then
+				-- Deflect slide direction along wall (project out the wall-facing component)
+				local horizontalNormal = Vector3.new(wallNormal.X, 0, wallNormal.Z)
+				if horizontalNormal.Magnitude > 0.01 then
+					horizontalNormal = horizontalNormal.Unit
+					
+					-- Remove the wall-facing component from slide direction
+					local slideDir3D = Vector3.new(self.SlidingSystem.SlideDirection.X, 0, self.SlidingSystem.SlideDirection.Z)
+					local deflectedDir = slideDir3D - (slideDir3D:Dot(horizontalNormal)) * horizontalNormal
+					
+					if deflectedDir.Magnitude > 0.1 then
+						deflectedDir = deflectedDir.Unit
+						self.SlidingSystem.SlideDirection = deflectedDir
+						slideVelocityVector = deflectedDir * self.SlidingSystem.SlideVelocity
+					else
+						-- Sliding directly into wall - stop horizontal movement
+						slideVelocityVector = Vector3.new(0, 0, 0)
+						self.SlidingSystem.SlideVelocity = self.SlidingSystem.SlideVelocity * 0.5
+					end
+				end
+			end
 		end
 	end
 
-	-- Use BodyVelocity instead of direct velocity setting to respect collisions
+	-- SIMPLIFIED SURFACE STICKINESS: Always stick to ground when detected
+	local yVelocity = currentVelocity.Y
+	local primaryPart = self.SlidingSystem.PrimaryPart
+	local raycastParams = self.SlidingSystem.RaycastParams
+	
+	-- Raycast straight down
+	local downRayDistance = Config.Gameplay.Sliding.GroundCheckDistance or 10
+	local downRay = workspace:Raycast(
+		primaryPart.Position,
+		Vector3.new(0, -downRayDistance, 0),
+		raycastParams
+	)
+	
+	-- Raycast forward-down to catch upcoming slopes
+	local forwardDownRay = nil
+	local slideSpeed = self.SlidingSystem.SlideVelocity or 0
+	if slideSpeed > 5 then
+		local moveDir = slideVelocityVector.Unit
+		if moveDir.Magnitude > 0.1 then
+			local horizontalDir = Vector3.new(moveDir.X, 0, moveDir.Z)
+			if horizontalDir.Magnitude > 0.1 then
+				horizontalDir = horizontalDir.Unit
+				local forwardDownDirection = (horizontalDir * downRayDistance) + Vector3.new(0, -downRayDistance, 0)
+				forwardDownRay = workspace:Raycast(primaryPart.Position, forwardDownDirection, raycastParams)
+			end
+		end
+	end
+	
+	-- If ANY ground is detected, apply strong stickiness
+	local groundDetected = downRay or forwardDownRay
+	if groundDetected then
+		-- Get the best ground hit (prefer the higher/closer one)
+		local bestHit = downRay
+		if forwardDownRay then
+			if not downRay then
+				bestHit = forwardDownRay
+			else
+				if forwardDownRay.Position.Y > downRay.Position.Y then
+					bestHit = forwardDownRay
+				end
+			end
+		end
+		
+		local distanceToGround = (primaryPart.Position - bestHit.Position).Magnitude
+		
+		-- STRONG DOWNWARD FORCE to stick to surface
+		-- Stronger pull when further from ground
+		local stickStrength = 200 -- Base stick force
+		local distanceMultiplier = math.clamp(distanceToGround / 3, 0.5, 2.0)
+		local stickForce = stickStrength * distanceMultiplier
+		
+		-- Apply stick force (pull toward ground)
+		yVelocity = -stickForce
+		
+		-- If already moving downward faster, keep that
+		if currentVelocity.Y < yVelocity then
+			yVelocity = currentVelocity.Y
+		end
+	end
+	
+	-- CLAMP Y VELOCITY: Prevent extreme values
+	yVelocity = math.clamp(yVelocity, -250, 30)
+
+	-- Use BodyVelocity WITH Y CONTROL to stick to surfaces
 	local bodyVel = self.SlidingSystem.PrimaryPart:FindFirstChild("SlideBodyVelocity")
 	if not bodyVel then
 		bodyVel = Instance.new("BodyVelocity")
@@ -236,43 +316,61 @@ function SlidingPhysics:ApplySlideVelocity(deltaTime)
 		bodyVel.Parent = self.SlidingSystem.PrimaryPart
 	end
 
-	-- Set MaxForce to allow XZ movement but preserve Y for gravity
-	bodyVel.MaxForce = Vector3.new(40000, 0, 40000)
-	-- Set new velocity (preserve/modify Y, replace XZ)
+	-- ENABLE Y CONTROL: Was (40000, 0, 40000) - Y was 0 meaning no vertical control!
+	-- Now Y has force to actually stick to surfaces
+	bodyVel.MaxForce = Vector3.new(40000, 30000, 40000)
 	bodyVel.Velocity = Vector3.new(slideVelocityVector.X, yVelocity, slideVelocityVector.Z)
 end
 
 function SlidingPhysics:UpdateSlideDirection()
-	if not self.SlidingSystem.CameraController then
+	-- RIVALS-STYLE OMNI-DIRECTIONAL SLIDING (momentum-based steering)
+	local steeringConfig = Config.Gameplay.Sliding.Steering
+	if not steeringConfig or not steeringConfig.Enabled then
 		return
 	end
 
-	-- Get current camera angle
-	local cameraAngles = self.SlidingSystem.CameraController:GetCameraAngles()
-	local currentCameraAngle = cameraAngles.X
-
-	-- Calculate total camera turn since slide started (not since last frame)
-	local totalCameraTurn = currentCameraAngle - self.SlidingSystem.LastCameraAngle
-
-	-- Wrap total angle to handle crossing 360/0 boundary
-	if totalCameraTurn > 180 then
-		totalCameraTurn = totalCameraTurn - 360
-	elseif totalCameraTurn < -180 then
-		totalCameraTurn = totalCameraTurn + 360
+	-- Check if we have valid references
+	if not self.SlidingSystem.CharacterController or not self.SlidingSystem.CameraController then
+		return
 	end
 
-	-- Convert total camera turn to steering direction
-	local steeringAngle = math.rad(totalCameraTurn)
+	-- Get current movement input
+	local movementInput = self.SlidingSystem.CharacterController.MovementInput
+	if not movementInput or movementInput.Magnitude < 0.1 then
+		return
+	end
 
-	-- Calculate original slide direction angle (use stored original direction)
-	local originalSlideAngle =
-		math.atan2(self.SlidingSystem.OriginalSlideDirection.X, self.SlidingSystem.OriginalSlideDirection.Z)
+	-- Calculate world-space target direction from input
+	local cameraAngles = self.SlidingSystem.CameraController:GetCameraAngles()
+	local cameraYAngle = math.rad(cameraAngles.X)
 
-	-- Apply total steering to original direction (locked steering)
-	local newAngle = originalSlideAngle + steeringAngle
+	local targetDirection = MovementUtils:CalculateWorldMovementDirection(
+		movementInput,
+		cameraYAngle,
+		false
+	)
 
-	-- SET NEW DIRECTION based on original + total steering
-	self.SlidingSystem.SlideDirection = Vector3.new(math.sin(newAngle), 0, math.cos(newAngle))
+	if targetDirection.Magnitude < 0.01 then
+		return
+	end
+
+	targetDirection = targetDirection.Unit
+
+	-- Calculate alignment between current and target direction
+	local currentDirection = self.SlidingSystem.SlideDirection
+	local alignment = currentDirection:Dot(targetDirection)
+
+	-- Apply velocity penalty for sharp turns (momentum-based)
+	local minAlignment = steeringConfig.MinAlignment or 0.7
+	if alignment < minAlignment then
+		local velocityPenalty = steeringConfig.VelocityPenalty or 0.75
+		local penaltyFactor = math.max(velocityPenalty, alignment)
+		self.SlidingSystem.SlideVelocity = self.SlidingSystem.SlideVelocity * penaltyFactor
+	end
+
+	-- Blend current direction toward target with responsiveness
+	local responsiveness = steeringConfig.Responsiveness or 0.12
+	self.SlidingSystem.SlideDirection = currentDirection:Lerp(targetDirection, responsiveness).Unit
 end
 
 function SlidingPhysics:CheckGroundedForSliding()

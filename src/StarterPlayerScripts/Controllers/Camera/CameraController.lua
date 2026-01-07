@@ -267,17 +267,24 @@ function CameraController:GetCrouchState()
 
 	local normalHead = CharacterLocations:GetHead(self.Character)
 	local crouchHead = CharacterLocations:GetCrouchHead(self.Character)
+	
+	-- If parts are missing, default to standing
+	if not normalHead or not crouchHead then
+		return false
+	end
 
 	-- More robust crouch detection: crouch head visible AND normal head hidden
-	local normalHeadVisible = normalHead and normalHead.Transparency < 1
-	local crouchHeadVisible = crouchHead and crouchHead.Transparency < 1
+	local normalHeadVisible = normalHead.Transparency < 1
+	local crouchHeadVisible = crouchHead.Transparency < 1
 
 	-- Only consider crouching if crouch head is visible AND normal head is hidden
+	-- This prevents false positives during transition states
 	if crouchHeadVisible and not normalHeadVisible then
 		return true -- Crouching
 	end
-
-	-- Default to standing if normal head is visible OR both are visible (spawn state)
+	
+	-- IMPORTANT: If normal head is visible OR both are hidden (transition state),
+	-- always return false to ensure camera returns to standing height
 	return false
 end
 

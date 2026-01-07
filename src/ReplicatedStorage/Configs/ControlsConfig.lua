@@ -129,8 +129,14 @@ ControlsConfig.CustomizableControllerKeybinds = {
 -- =============================================================================
 
 ControlsConfig.Camera = {
-	-- Basic camera settings
-	FieldOfView = 80, -- Default FOV in degrees (Roblox default is 70)
+	-- Basic camera settings (Rivals-style)
+	FieldOfView = 80, -- Default FOV
+	SlideFOV = 85,    -- FOV during slide (speed simulation)
+	SlideFOVTweenTime = 0.1, -- Time to tween FOV
+	
+	-- Slide camera drop (lower camera during slide)
+	SlideCameraDrop = 2,     -- Studs to lower camera
+	SlideCameraDropTime = 0.1, -- Tween time
 
 	-- Character rotation settings (AlignOrientation)
 	Smoothness = 50, -- AlignOrientation responsiveness for character rotation (higher = snappier, lower = smoother) - Max 100 for validation

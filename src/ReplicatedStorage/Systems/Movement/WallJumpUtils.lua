@@ -27,9 +27,10 @@ local MovementStateManager = require(Locations.Modules.Systems.Movement.Movement
 		local success = WallJumpUtils:AttemptWallJump(character, primaryPart, raycastParams, cameraYAngle)
 ]]
 
--- Charge system tracking
-WallJumpUtils.RemainingCharges = 3 -- Start with full charges
+-- Charge system tracking (Rivals-style: limited charges + cooldown)
+WallJumpUtils.RemainingCharges = 2 -- Start with full charges (matches config)
 WallJumpUtils.HasResetThisLanding = true -- Track if charges were already reset this landing
+WallJumpUtils.LastWallJumpTime = 0 -- Track last wall jump for cooldown
 
 --[[
 	Attempts to perform a wall jump
@@ -64,6 +65,22 @@ function WallJumpUtils:AttemptWallJump(character, primaryPart, raycastParams, ca
 	end
 
 	print("[WALL_JUMP] AttemptWallJump called - starting validation")
+
+	-- RIVALS: Check cooldown between wall jumps (prevent spam)
+	local currentTime = tick()
+	local cooldown = Config.Gameplay.Character.WallJump.CooldownBetweenJumps or 0.15
+	local timeSinceLastJump = currentTime - self.LastWallJumpTime
+
+	if timeSinceLastJump < cooldown then
+		print("[WALL_JUMP] On cooldown - wait", string.format("%.2f", cooldown - timeSinceLastJump), "seconds")
+		if TestMode.Logging.LogSlidingSystem then
+			LogService:Debug("WALL_JUMP", "Wall jump on cooldown", {
+				TimeSinceLastJump = timeSinceLastJump,
+				Cooldown = cooldown,
+			})
+		end
+		return false, nil
+	end
 
 	-- Check if we have charges available
 	if self.RemainingCharges <= 0 then
@@ -149,29 +166,34 @@ end
 function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles, characterController)
 	local config = Config.Gameplay.Character.WallJump
 
-	-- Get current velocity
-	local currentVelocity = primaryPart.AssemblyLinearVelocity
-
 	-- Convert angles from degrees to radians
-	local yaw = math.rad(cameraAngles.X) -- Horizontal rotation
-	local pitch = math.rad(cameraAngles.Y) -- Vertical rotation (looking up/down)
+	local yaw = math.rad(cameraAngles.X)
 
-	-- Calculate horizontal direction from camera yaw
-	-- Note: Negative values because of Roblox's coordinate system
-	local horizontalDirection = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+	-- Calculate horizontal direction from camera yaw (where player is looking)
+	local cameraDirection = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 
-	-- Calculate push away from wall (wall normal is away from wall surface)
+	-- Wall normal (direction away from wall)
 	local wallNormal = wallData.Normal
-	local wallPushHorizontal = Vector3.new(wallNormal.X, 0, wallNormal.Z).Unit * config.WallPushForce
+	local wallNormalHorizontal = Vector3.new(wallNormal.X, 0, wallNormal.Z)
+	if wallNormalHorizontal.Magnitude > 0.01 then
+		wallNormalHorizontal = wallNormalHorizontal.Unit
+	else
+		wallNormalHorizontal = cameraDirection
+	end
 
-	-- Calculate base horizontal velocity (camera direction + wall push)
-	local horizontalVelocity = (horizontalDirection * config.HorizontalBoost) + wallPushHorizontal
+	-- RIVALS-STYLE FIX: Prioritize pushing AWAY from wall to prevent sticking
+	-- Primary force: Strong push away from wall (prevents wall-stick bug)
+	-- Secondary force: Camera direction for player control
+	local wallPushVelocity = wallNormalHorizontal * config.WallPushForce
+	local cameraPushVelocity = cameraDirection * config.HorizontalBoost
 
-	-- Calculate vertical velocity: base boost + camera pitch influence
-	local pitchInfluence = math.sin(pitch) * config.HorizontalBoost * 0.5 -- Pitch adds up to 50% extra vertical influence
-	local verticalVelocity = config.VerticalBoost + pitchInfluence
+	-- Combine: Wall push is PRIMARY, camera direction is secondary
+	local horizontalVelocity = wallPushVelocity + cameraPushVelocity
 
-	-- Combine horizontal and vertical components
+	-- Vertical boost
+	local verticalVelocity = config.VerticalBoost
+
+	-- Combine into final velocity
 	local newVelocity = Vector3.new(
 		horizontalVelocity.X,
 		verticalVelocity,
@@ -181,9 +203,10 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles, char
 	-- Apply velocity
 	primaryPart.AssemblyLinearVelocity = newVelocity
 
-	-- Consume a charge
+	-- Consume a charge and update cooldown timer
 	self.RemainingCharges = self.RemainingCharges - 1
 	self.HasResetThisLanding = false -- Mark that we've used a charge, allow reset on next landing
+	self.LastWallJumpTime = tick() -- RIVALS: Start cooldown timer
 
 	print("[WALL_JUMP] ✓ WALL JUMP EXECUTED! Charges remaining:", self.RemainingCharges, "NewVelocity:", newVelocity, "Wall:", wallData.Part.Name)
 
@@ -192,66 +215,42 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles, char
 	local animationController = ServiceRegistry:GetController("AnimationController")
 	if animationController and animationController.TriggerWallBoostAnimation then
 		-- Calculate the angle between camera direction and wall normal to determine jump direction
-		-- Normalize both vectors to XZ plane (ignore Y)
-		local cameraDirXZ = Vector3.new(horizontalDirection.X, 0, horizontalDirection.Z)
+		local cameraDirXZ = Vector3.new(cameraDirection.X, 0, cameraDirection.Z)
 		local wallNormalXZ = Vector3.new(wallNormal.X, 0, wallNormal.Z)
 
 		if cameraDirXZ.Magnitude < 0.01 or wallNormalXZ.Magnitude < 0.01 then
-			-- Fallback to forward if vectors are too small
 			animationController:PlayAirborneAnimation("WallBoostForward")
-			print("[WALL_JUMP] Animation: WallBoostForward (fallback - zero vector)")
 		else
 			cameraDirXZ = cameraDirXZ.Unit
 			wallNormalXZ = wallNormalXZ.Unit
 
-			-- Calculate dot product to determine forward/backward vs lateral
-			-- Dot product close to 1 or -1 means jumping directly into/away from wall (forward animation)
-			-- Dot product close to 0 means jumping parallel to wall (left/right animation)
 			local dotProduct = cameraDirXZ:Dot(wallNormalXZ)
 			local absDot = math.abs(dotProduct)
-
-			-- Use threshold to determine if jump is forward/backward vs lateral
-			-- If angle is within ~20° of perpendicular to wall (dot product > 0.94), use forward animation
-			-- Otherwise use left/right based on cross product
-			local FORWARD_THRESHOLD = 0.94 -- cos(20°) = 0.94, so within 20° cone uses forward
+			local FORWARD_THRESHOLD = 0.94
 
 			local animationName
 			if absDot >= FORWARD_THRESHOLD then
-				-- Jumping directly into or away from wall - use forward animation
 				animationName = "WallBoostForward"
 			else
-				-- Jumping laterally - determine left vs right using cross product
 				local crossProduct = cameraDirXZ:Cross(wallNormalXZ)
-				local jumpDirection = crossProduct.Y -- Positive = jumping right, Negative = jumping left
-
-				if jumpDirection > 0 then
+				if crossProduct.Y > 0 then
 					animationName = "WallBoostRight"
 				else
 					animationName = "WallBoostLeft"
 				end
 			end
-
-			-- Play the directional animation
 			animationController:PlayAirborneAnimation(animationName)
-
-			print("[WALL_JUMP] Animation:", animationName, "DotProduct:", dotProduct, "AbsDot:", absDot, "Threshold:", FORWARD_THRESHOLD)
 		end
 	end
 
 	if TestMode.Logging.LogSlidingSystem then
 		LogService:Info("WALL_JUMP", "Wall jump executed", {
 			WallNormal = wallData.Normal,
-			WallPosition = wallData.Position,
 			WallPart = wallData.Part.Name,
-			WallDistance = wallData.Distance,
-			HorizontalDirection = horizontalDirection,
-			WallPushHorizontal = wallPushHorizontal,
-			CameraAngles = cameraAngles,
-			Yaw = math.deg(yaw),
-			Pitch = math.deg(pitch),
-			PitchInfluence = pitchInfluence,
+			WallPushVelocity = wallPushVelocity,
+			CameraPushVelocity = cameraPushVelocity,
+			HorizontalVelocity = horizontalVelocity,
 			VerticalVelocity = verticalVelocity,
-			PreviousVelocity = currentVelocity,
 			NewVelocity = newVelocity,
 			RemainingCharges = self.RemainingCharges,
 		})
@@ -282,7 +281,7 @@ function WallJumpUtils:DetectWallRadial(character, primaryPart, raycastParams)
 	-- Detection settings
 	local detectionRadius = Config.Gameplay.Character.WallJump.WallDetectionDistance
 	local numDirections = 16 -- Number of rays in 360° pattern
-	local MIN_WALL_ANGLE = 60 -- Minimum degrees from vertical to be considered a wall
+	local MIN_WALL_ANGLE = Config.Gameplay.Character.WallJump.MinWallAngle -- Use config value instead of hardcoded
 
 	-- Generate 360° radial directions
 	local directions = {}

@@ -57,6 +57,7 @@ InputManager.Callbacks = {
 	Look = {},
 	Sprint = {},
 	Crouch = {},
+	Slide = {},  -- Separate slide callback
 	ToggleCameraMode = {},
 }
 
@@ -304,9 +305,13 @@ function InputManager:SetupKeyboardMouse()
 			self.IsSprinting = true
 			self:FireCallbacks("Sprint", true)
 		elseif self:IsKeybind(input, "Slide") then
-			-- Slide accepts both primary and secondary keybinds automatically
+			-- SLIDE: Separate from crouch
 			self.SlideInputStates.LeftShift = true
-			self:UpdateCrouchState()
+			self:UpdateSlideState()
+		elseif input.KeyCode == Config.Controls.Input.Crouch then
+			-- CROUCH: Separate key (C by default)
+			self.IsCrouching = true
+			self:FireCallbacks("Crouch", true)
 		elseif input.KeyCode == Enum.KeyCode.J then
 			RemoteEvents:FireServer("RequestNPCSpawn")
 		elseif input.KeyCode == Enum.KeyCode.K then
@@ -355,9 +360,13 @@ function InputManager:SetupKeyboardMouse()
 			self.IsSprinting = false
 			self:FireCallbacks("Sprint", false)
 		elseif self:IsKeybind(input, "Slide") then
-			-- Slide accepts both primary and secondary keybinds automatically
+			-- SLIDE: Separate from crouch
 			self.SlideInputStates.LeftShift = false
-			self:UpdateCrouchState()
+			self:UpdateSlideState()
+		elseif input.KeyCode == Config.Controls.Input.Crouch then
+			-- CROUCH: Separate key
+			self.IsCrouching = false
+			self:FireCallbacks("Crouch", false)
 		end
 	end)
 

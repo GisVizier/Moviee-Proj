@@ -150,7 +150,7 @@ local replicatedStorage = Locations.Services.ReplicatedStorage
 local modulesFolder = safeWaitForChild(replicatedStorage, "Modules", 5)
 local systemsFolder = safeWaitForChild(replicatedStorage, "Systems", 5)
 local utilsFolder = safeWaitForChild(replicatedStorage, "Utils", 5)
-local weaponsFolder = safeWaitForChild(replicatedStorage, "Weapons", 5)
+local weaponsFolder = nil -- Archived: safeWaitForChild(replicatedStorage, "Weapons", 5)
 
 -- Cache system subfolders
 local movementSystemsFolder, characterSystemsFolder, coreSystemsFolder
@@ -258,21 +258,8 @@ Locations.Modules = {
 		InputDisplayUtil = utilsFolder.InputDisplayUtil,
 	} or {},
 
-	-- Weapons (weapon system modules)
-	Weapons = {
-		Configs = weaponConfigsFolder,
-		Managers = weaponManagersFolder and {
-			WeaponManager = weaponManagersFolder.WeaponManager,
-		} or {},
-		Systems = weaponSystemsFolder and {
-			HitscanSystem = weaponSystemsFolder.HitscanSystem,
-			WeaponAnimationService = weaponSystemsFolder.WeaponAnimationService,
-		} or {},
-		Actions = {
-			Gun = LoadActionCategory(gunActionsFolder),
-			Melee = LoadActionCategory(meleeActionsFolder),
-		},
-	},
+	-- Weapons archived - focus on movement only
+	Weapons = {},
 }
 
 Locations.RemoteEvents = modulesFolder and modulesFolder.RemoteEvents

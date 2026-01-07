@@ -17,48 +17,149 @@ GameplayConfig.Cooldowns = {
 GameplayConfig.Character = {
 
 	-- Basic movement speeds
-	SprintSpeed = 28,  -- Sprinting speed
-	WalkSpeed = 16,    -- Walk speed
-	JumpPower = 40,    -- Standard jump velocity
+	SprintSpeed = 26,  -- Sprint speed
+	WalkSpeed = 20,    -- Base walk speed
+	JumpPower = 50,    -- Jump power
 
 	-- Sprint settings
-	AutoSprint = false, -- Auto sprinting toggle (only mobile always auto-sprints)
+	AutoSprint = false, -- Auto sprinting disabled
 
 	-- Coyote time (late jumps allowed after stepping off ledge)
 	CoyoteTime = 0.12,
 
-	-- Wall jump settings
+	-- Wall jump settings (Rivals-style: quick tap, instant response, limited charges)
 	WallJump = {
 		Enabled = true,             -- Enable/disable wall jumping
-		VerticalBoost = 48,         -- Velocity added upward
-		HorizontalBoost = 18,       -- Velocity added outward/forward
-		WallPushForce = 28,         -- Push force away from wall
+		VerticalBoost = 45,         -- RIVALS: Strong upward boost for chaining
+		HorizontalBoost = 25,       -- RIVALS: Camera direction boost (reduced)
+		WallPushForce = 25,         -- RIVALS: STRONG push away from wall (prevents sticking)
 
-		WallDetectionDistance = 3.5, -- Raycast range to detect walls (studs)
-		MinWallAngle = 55,           -- Min angle relative to vertical to count as wall
-		RequireAirborne = true,      -- Must be off the ground to wall jump
-		RequireSprinting = true,     -- Must be sprinting to wall jump
+		WallDetectionDistance = 3.0, -- RIVALS: Quick detection (3 studs = instant response)
+		MinWallAngle = 30,           -- Lower threshold for easier wall detection
+		RequireAirborne = true,      -- RIVALS: Must be airborne to wall jump
+		RequireSprinting = false,    -- RIVALS: No sprint requirement (quick tap)
 		ExcludeDuringSlide = true,   -- Prevent wall jump while sliding
-		MaxCharges = 2,              -- Max consecutive wall jumps before landing
+		MaxCharges = 2,              -- RIVALS: 2 charges, reset on landing
+		CooldownBetweenJumps = 0.15, -- RIVALS: Brief cooldown to prevent spam (0.15s)
 	},
 
-	-- Movement physics
-	MovementForce = 370,          -- Acceleration responsiveness
-	FrictionMultiplier = 0.78,    -- Ground friction when not inputting movement
-	AirControlMultiplier = 0.25,  -- How strong steering is while airborne
+	Jump = {
+		WallRaycast = {
+			Enabled = true,
+			RayDistance = 2.5,
+			MinWallAngle = 75,
+		},
+
+		CrouchCancel = {
+			Enabled = true,
+			VelocityCancelMultiplier = 0.1,
+			MinAirborneTime = 0.1,
+			DownforceOnCancel = 80,
+		},
+	},
+
+	-- Movement physics (Rivals-style: snappy ground, reduced air control)
+	MovementForce = 500,          -- HIGH for instant acceleration
+	FrictionMultiplier = 0.95,    -- HIGH friction for snappy stops
+	AirControlMultiplier = 0.35,  -- REDUCED for less air strafing
 	
-	AirResistance = 0.6,          -- Air drag (percentage velocity loss)
-	AirborneSlideDownforce = 140, -- Down force when sliding in air
+	AirResistance = 0.04,         -- INCREASED air drag
+	AirborneSlideDownforce = 100, -- Down force when sliding in air
 
-	-- Fall speed control
+	-- Fall speed control (ENABLED for faster falling - reduced floatiness)
 	FallSpeed = {
-		Enabled = true,          -- Enable controlled fall limiting
-		MaxFallSpeed = 25,       -- Terminal downward velocity
-		DragMultiplier = 105.25, -- Fall drag strength
-		AscentDrag = 0.75,       -- Drag against upward velocity
+		Enabled = true,           -- ENABLED for faster falling
+		MaxFallSpeed = 180,       -- INCREASED: Faster max fall speed
+		DragMultiplier = 0.1,     -- Less drag near terminal velocity
+		AscentDrag = 0.02,        -- Light drag during ascent
+		FallAcceleration = 80,    -- INCREASED: Extra downward force during fall
+		AscentGravityReduction = 0.35, -- 35% gravity reduction during ascent
 
-		HangTimeThreshold = 6.7, -- When upward hang begins (velocity threshold)
-		HangTimeDrag = 0.3,      -- Drag applied during hang
+		HangTimeThreshold = 3,    -- REDUCED: Less hang time at peak
+		HangTimeDrag = 0.03,      -- REDUCED: Less hang at peak
+	},
+
+	-- Fall dampening (DISABLED - use standard gravity)
+	FallDampening = {
+		Enabled = false,         -- DISABLED for standard gravity feel
+		Multiplier = 1.0,
+		MaxFallSpeed = 60,
+		MinHeightToApply = 999,
+	},
+
+	-- Gravity damping (Rivals-style BOUNCY - 60% gravity reduction when falling)
+	GravityDamping = {
+		Enabled = true,
+		DampingFactor = 0.60,        -- Counteract 60% of gravity when FALLING (very bouncy)
+		MaxFallSpeed = 35,           -- Slow max fall speed for easy aiming
+		ApplyOnlyWhenFalling = true,
+	},
+
+	-- Float Decay (longer in air = faster fall, VELOCITY-BASED threshold)
+	FloatDecay = {
+		Enabled = true,
+		FloatDuration = 0.6,         -- Base seconds of full float before decay starts
+		DecayRate = 0.15,            -- How fast damping decreases per second after threshold
+		MinDampingFactor = 0.10,     -- Minimum damping (90% gravity) after full decay
+		MomentumFactor = 0.015,      -- How much horizontal speed affects decay
+		VelocityThreshold = 0.5,     -- Minimum float multiplier (at max speed)
+		ThresholdShrinkRate = 0.005, -- MODERATE: How much velocity reduces threshold (per stud/s)
+	},
+
+	-- Landing Momentum Preservation (Rivals-style bouncy landings)
+	LandingMomentum = {
+		Enabled = true,
+		PreservationMultiplier = 0.8, -- Keep 80% of landing velocity
+		MinPreservationSpeed = 15,    -- Only preserve if landing faster than this
+		DecayRate = 0.92,             -- Gradual deceleration per frame
+	},
+
+	-- Vaulting (push over head-height obstacles) - DISABLED pending rework
+	Vaulting = {
+		Enabled = false,
+		DetectionHeight = 4.0,       -- Head-height for obstacle detection
+		DetectionDistance = 2.0,     -- Forward raycast distance
+		VaultForce = 50,             -- Upward force to push over
+		ForwardBoost = 20,           -- Forward momentum during vault
+		MinMoveSpeed = 5,            -- Minimum horizontal speed to trigger vault
+	},
+
+	-- Slope Magnet (snap to ground when about to launch off ramp)
+	SlopeMagnet = {
+		Enabled = true,
+		RayLength = 3.0,             -- Shorter ray - only catch when close to ground
+		SnapVelocity = -80,          -- Moderate pull (not too aggressive)
+		JumpCooldown = 0.25,         -- Seconds after jump before magnet activates
+		MinAirborneHeight = 0.5,     -- Only trigger when slightly above ground
+	},
+
+	-- Wall stop (complete stop when hitting walls) - replaces wall glancing
+	WallStop = {
+		Enabled = true,
+		RayDistance = 1.5,       -- Raycast length in velocity direction
+		MinWallAngle = 70,       -- Min angle to consider as wall (vs slope)
+	},
+
+	-- Wall glancing (anti-stick) - DISABLED, replaced by WallStop
+	WallGlancing = {
+		Enabled = false,
+		RayDistance = 1.5,
+		DeflectionStrength = 1.0,
+	},
+
+	-- Sticky ground system (keeps player attached to surface when moving)
+	StickyGround = {
+		Enabled = true,
+		RayDistance = 8.0,       -- Ray distance to check for ground (long range)
+		StickForce = 180,        -- Base downward velocity (moderate)
+		MinSpeed = 5,            -- Minimum horizontal speed to activate
+		MaxSpeed = 40,           -- MAX speed threshold - don't stick if moving faster than this
+		JumpBreakTime = 0.15,    -- Seconds after jump before sticky reactivates
+		SpeedMultiplier = 1.5,   -- Scale force by speed (reduced to prevent going too fast)
+		MaxSpeedBonus = 80,      -- Max bonus force (reduced)
+		-- HYBRID: Clamp Y position to not exceed ground + this height
+		MaxHeightAboveGround = 3.0, -- Max studs above detected ground
+		EnableYClamp = false,    -- DISABLED: Don't teleport
 	},
 
 	-- Ground detection raycast
@@ -184,11 +285,48 @@ GameplayConfig.Character = {
 -- ============================================================================
 GameplayConfig.Sliding = {
 
-	-- Slide physics
-	InitialVelocity = 36,
-	MinVelocity = 14,
-	MaxVelocity = 58,
-	FrictionRate = 0.92, -- Rate applied over time
+	-- Slide physics (longer slides with less friction)
+	InitialVelocity = 70,    -- Backup velocity system
+	MinVelocity = 5,         -- LOWERED: Stop slide when very slow (longer slides)
+	MaxVelocity = 80,
+	FrictionRate = 1.5,      -- REDUCED: Less friction = longer slides
+
+	-- IMPULSE SLIDE (The "Pop" - explosive speed boost)
+	ImpulseSlide = {
+		Enabled = true,
+		ImpulsePower = 70,       -- Instant speed boost (LookVector * Mass * 70)
+		SlideFriction = 0,       -- Zero friction during slide (glide)
+		NormalFriction = 2,      -- Friction after slide ends
+		DecayTime = 0.8,         -- Seconds before slide friction resets
+	},
+
+	-- Slide Timeout (airborne slide → force down to ground if not moving)
+	SlideTimeout = {
+		Enabled = true,
+		AirborneThreshold = 0.65, -- Seconds airborne before checking movement
+		DownForce = -120,         -- Force applied to push to ground
+		DistanceCheckInterval = 0.65, -- MATCH airborne threshold for single check
+		MinMovementDistance = 3,  -- Min distance to consider "moving" during threshold
+		CancelIfStuck = true,     -- Cancel slide if not moving after threshold
+	},
+
+	-- Surface Adhesion (Rivals-style slope sticking - STRONG to prevent edge launches)
+	SurfaceAdhesion = {
+		Enabled = true,
+		AdhesionStrength = 120,      -- INCREASED: Strong force to stick to edges
+		LaunchPreventionForce = 250, -- INCREASED: Very strong counter-force when about to launch
+		LaunchThreshold = 2,         -- LOWERED: Trigger prevention earlier (at 2 studs/sec upward)
+		MinSlopeAngle = 5,           -- Min slope degrees to activate adhesion
+		MaxSlopeAngle = 65,          -- Max slope degrees (can't stick to walls steeper than this)
+	},
+
+	-- Omni-Directional Steering (momentum-based)
+	Steering = {
+		Enabled = true,
+		Responsiveness = 0.12,   -- Lerp factor per frame (0.12 = gradual)
+		VelocityPenalty = 0.75,  -- Lose 25% speed on sharp turns
+		MinAlignment = 0.7,      -- Penalty triggers when turning >45°
+	},
 
 	-- Slope math
 	SpeedChangeRates = {
@@ -223,16 +361,17 @@ GameplayConfig.Sliding = {
 		BackwardEndAngle = 240,
 	},
 
-	-- Landing boost modifiers
+	-- Landing boost modifiers (DISABLED)
 	LandingBoost = {
+		Enabled = false,         -- DISABLED: Remove landing boost
 		MinAirTime = 0.3,
 		MinFallDistance = 10,
-		BoostMultiplier = 0.7,
-		MaxBoost = 35,
+		BoostMultiplier = 0,
+		MaxBoost = 0,
 		RayDistance = 3,
 		RayOffset = 0.5,
-		SlopeBoostMultiplier = 1.0,
-		FlatBoostMultiplier = 0.5,
+		SlopeBoostMultiplier = 0,
+		FlatBoostMultiplier = 0,
 		SlopeThreshold = 5,
 	},
 

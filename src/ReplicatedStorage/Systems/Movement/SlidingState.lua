@@ -244,20 +244,31 @@ function SlidingState:ExecuteJumpCancel(slideDirection, characterController)
 						-- Apply scaling curve (configurable exponent)
 						slopeStrength = slopeStrength ^ config.UphillBoost.ScalingExponent
 
-						-- Scale vertical boost based on slope steepness
+						-- For uphill slopes: use FORWARD force along the slope direction, not vertical
+						-- Project the direction onto the slope surface for a forward launch
+						local slopeForwardDirection = (direction - direction:Dot(groundNormal) * groundNormal)
+						if slopeForwardDirection.Magnitude > 0.01 then
+							slopeForwardDirection = slopeForwardDirection.Unit
+							-- Blend between flat forward and slope-aligned forward based on steepness
+							direction = (direction * (1 - slopeStrength) + slopeForwardDirection * slopeStrength).Unit
+						end
+
+						-- Scale vertical boost LOWER for steeper slopes (more horizontal launch)
+						-- Steeper slope = more forward, less up
 						verticalBoost = config.UphillBoost.MinVerticalBoost
-							+ (config.UphillBoost.MaxVerticalBoost - config.UphillBoost.MinVerticalBoost) * slopeStrength
+							+ (config.UphillBoost.MaxVerticalBoost - config.UphillBoost.MinVerticalBoost) * (1 - slopeStrength)
 
 						-- Calculate horizontal velocity as percentage of current slide velocity
 						local velocityForScaling = isCurrentlySliding and self.SlidingSystem.SlideVelocity
 							or (isInCoyoteTime and self.SlidingSystem.SlideStopVelocity or self.SlidingSystem.SlideVelocity)
+						-- Increase horizontal power for steeper slopes
 						horizontalPower = math.max(
-							velocityForScaling * config.UphillBoost.HorizontalVelocityScale,
+							velocityForScaling * config.UphillBoost.HorizontalVelocityScale * (1 + slopeStrength),
 							config.UphillBoost.MinHorizontalVelocity
 						)
 
 						if TestMode.Logging.LogSlidingSystem then
-							LogService:Info("SLIDING", "UPHILL JUMP CANCEL DETECTED", {
+							LogService:Info("SLIDING", "UPHILL JUMP CANCEL DETECTED - FORWARD LAUNCH", {
 								SlopeDegrees = slopeDegrees,
 								SlopeStrength = slopeStrength,
 								MovementAlignment = movementAlignment,
@@ -265,6 +276,7 @@ function SlidingState:ExecuteJumpCancel(slideDirection, characterController)
 								AlignmentAngleDegrees = math.deg(math.acos(math.clamp(-movementAlignment, 0, 1))),
 								VerticalBoost = verticalBoost,
 								HorizontalPower = horizontalPower,
+								AdjustedDirection = direction,
 							})
 						end
 					end
@@ -374,19 +386,15 @@ function SlidingState:ExecuteJumpCancel(slideDirection, characterController)
 	if TestMode.Logging.LogSlidingSystem then
 		LogService:Info("SLIDING", "JUMP CANCEL EXECUTED SUCCESSFULLY", {
 			SlideVelocity = self.SlidingSystem.SlideVelocity,
-			VelocityUsedForScaling = velocityForScaling,
 			IsCurrentlySliding = isCurrentlySliding,
 			IsInCoyoteTime = isInCoyoteTime,
-			ScaledPower = scaledPower,
 			FinalHorizontalPower = horizontalPower,
-			PreservedMomentum = preservedMomentum.Magnitude,
 			FinalVelocity = finalVelocity,
 			FinalHorizontalSpeed = finalHorizontalVelocity.Magnitude,
 			SlideDirection = direction,
 			JumpCancelPerformed = self.SlidingSystem.JumpCancelPerformed,
-			VelocityScaling = config.VelocityScaling,
-			MomentumPreservation = config.MomentumPreservation,
-			JumpHeight = config.JumpHeight,
+			IsUphillBoost = isUphillBoost,
+			VerticalBoost = verticalBoost,
 		})
 	end
 

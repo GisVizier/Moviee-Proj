@@ -52,6 +52,11 @@ CharacterController.IsCrouching = false
 CharacterController.WantsToUncrouch = false
 CharacterController.UncrouchCheckConnection = nil
 
+CharacterController.AirborneStartTime = 0
+CharacterController.CrouchCancelUsedThisJump = false
+CharacterController.JustLanded = false
+CharacterController.LandingVelocity = Vector3.new(0, 0, 0)
+
 CharacterController.InputManager = nil
 CharacterController.CameraController = nil
 CharacterController.InputsConnected = false
@@ -175,6 +180,34 @@ function CharacterController:UpdateMovement(_deltaTime)
 
 	self:CheckGrounded()
 
+	-- Track airborne time for crouch-cancel
+	if not self.IsGrounded and self.WasGrounded then
+		self.AirborneStartTime = tick()
+		self.CrouchCancelUsedThisJump = false
+	elseif self.IsGrounded then
+		self.AirborneStartTime = 0
+		self.CrouchCancelUsedThisJump = false
+	end
+
+	-- Crouch-cancel jump detection
+	self:CheckCrouchCancelJump()
+
+	-- STATE PRIORITY SYSTEM:
+	-- Frame 1: Jump handled by input processor (highest priority)
+	-- Frame 2: Slope Magnet - snap to ground if near and not jumping
+	-- Frame 3: Floaty Fall - only if not grounded/magnetized
+
+	-- Store LastJumpTime for magnet cooldown
+	self.LastJumpTime = self.MovementInputProcessor and self.MovementInputProcessor.LastJumpTime or 0
+
+	-- Priority 2: Slope Magnet (snap to ground on downhill)
+	local wasMagnetized = self:ApplySlopeMagnet()
+
+	-- Priority 3: Floaty Fall (only if not grounded and not magnetized)
+	if not wasMagnetized then
+		self:ApplyAirborneDownforce()
+	end
+
 	-- Log slope angle every second
 	self:LogSlopeAngle()
 
@@ -293,6 +326,14 @@ function CharacterController:CheckGrounded()
 
 	MovementStateManager:UpdateGroundedState(self.IsGrounded)
 
+	-- LANDING DETECTION (for momentum preservation)
+	if not self.WasGrounded and self.IsGrounded then
+		self.JustLanded = true
+		self.LandingVelocity = self.PrimaryPart.AssemblyLinearVelocity
+	else
+		self.JustLanded = false
+	end
+
 	if self.IsGrounded then
 		self.LastGroundedTime = tick()
 		WallJumpUtils:ResetCharges()
@@ -355,8 +396,20 @@ function CharacterController:ApplyMovement()
 		weightMultiplier = weaponController:GetCurrentWeight()
 	end
 
+	-- WALL STOP: Check if trying to move into a wall (using input direction) and stop completely
+	local isHittingWall = MovementUtils:CheckWallStop(self.PrimaryPart, self.RaycastParams, moveVector)
+	local finalMoveVector = moveVector
+	
+	if isHittingWall then
+		-- Stop horizontal movement completely when hitting wall
+		finalMoveVector = Vector3.new(0, 0, 0)
+		-- Also stop horizontal velocity immediately
+		self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(0, currentVelocity.Y, 0)
+		currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+	end
+
 	local moveForce = MovementUtils:CalculateMovementForce(
-		moveVector,
+		finalMoveVector,
 		currentVelocity,
 		self.IsGrounded,
 		self.Character,
@@ -366,31 +419,50 @@ function CharacterController:ApplyMovement()
 		weightMultiplier
 	)
 
-	-- Apply air resistance when falling
+	-- Calculate vertical force
 	local verticalForce = 0
-	if ConfigCache.FALL_SPEED_ENABLED and not self.IsGrounded then
+	local mass = self.PrimaryPart.AssemblyMass
+	
+	-- STICKY GROUND: Only apply when SLIDING (not walking/running)
+	if MovementStateManager:IsSliding() then
+		local lastJumpTime = self.MovementInputProcessor and self.MovementInputProcessor.LastJumpTime or 0
+		local stickyForce, groundY = MovementUtils:ApplyStickyGround(self.PrimaryPart, self.RaycastParams, lastJumpTime)
+		
+		if stickyForce > 0 then
+			verticalForce = -stickyForce
+		end
+	end
+	
+	-- AIR PHYSICS (only if sticky not active and airborne)
+	if verticalForce == 0 and ConfigCache.FALL_SPEED_ENABLED and not self.IsGrounded then
 		local currentYVelocity = currentVelocity.Y
 		local absYVelocity = math.abs(currentYVelocity)
-		local mass = self.PrimaryPart.AssemblyMass
 
 		if currentYVelocity > 0 then
-			local ascentDrag = ConfigCache.ASCENT_DRAG or 0.012
-			verticalForce = -currentYVelocity * ascentDrag * mass
+			-- ASCENDING: Apply gravity reduction for slower rise (hang longer in air)
+			local ascentGravityReduction = Config.Gameplay.Character.FallSpeed.AscentGravityReduction or 0.4
+			-- Counteract gravity by this percentage during ascent
+			verticalForce = ConfigCache.WORLD_GRAVITY * mass * ascentGravityReduction
+			
 		elseif absYVelocity < ConfigCache.HANG_TIME_THRESHOLD then
-			local hangDrag = ConfigCache.HANG_TIME_DRAG or 0.08
+			-- HANG TIME: Near peak of jump, small upward force
+			local hangDrag = ConfigCache.HANG_TIME_DRAG or 0.05
 			local hangForce = ConfigCache.WORLD_GRAVITY * mass * hangDrag
 			verticalForce = hangForce
-		elseif currentYVelocity < 0 then
+			
+		else
+			-- FALLING: Apply additional downward force for faster falling
+			local fallAcceleration = Config.Gameplay.Character.FallSpeed.FallAcceleration or 40
 			local maxFallSpeed = ConfigCache.MAX_FALL_SPEED
 
 			if absYVelocity > maxFallSpeed then
+				-- Cap at terminal velocity
 				local terminalForce = ConfigCache.WORLD_GRAVITY * mass
 				local damping = (absYVelocity - maxFallSpeed) * ConfigCache.FALL_DRAG_MULTIPLIER * mass
 				verticalForce = terminalForce + damping
 			else
-				local fallProgress = absYVelocity / maxFallSpeed
-				local drag = fallProgress * ConfigCache.FALL_DRAG_MULTIPLIER * mass * 0.5
-				verticalForce = drag
+				-- Accelerate falling with additional downward force
+				verticalForce = -fallAcceleration * mass
 			end
 		end
 	end
@@ -773,5 +845,197 @@ function CharacterController:CheckDeath()
 		end
 	end
 end
+
+function CharacterController:CheckCrouchCancelJump()
+	if not self.Character or not self.PrimaryPart then
+		return
+	end
+
+	if self.IsGrounded then
+		return
+	end
+
+	local jumpConfig = Config.Gameplay.Character.Jump
+	if not jumpConfig or not jumpConfig.CrouchCancel or not jumpConfig.CrouchCancel.Enabled then
+		return
+	end
+
+	if self.CrouchCancelUsedThisJump then
+		return
+	end
+
+	local airborneTime = tick() - self.AirborneStartTime
+	if airborneTime < jumpConfig.CrouchCancel.MinAirborneTime then
+		return
+	end
+
+	if not self.IsCrouching then
+		return
+	end
+
+	local currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+	if currentVelocity.Y <= 0 then
+		return
+	end
+
+	self.CrouchCancelUsedThisJump = true
+
+	local cancelMultiplier = jumpConfig.CrouchCancel.VelocityCancelMultiplier
+	local downforce = jumpConfig.CrouchCancel.DownforceOnCancel
+
+	local newYVelocity = currentVelocity.Y * cancelMultiplier
+	self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(
+		currentVelocity.X,
+		newYVelocity - downforce * 0.1,
+		currentVelocity.Z
+	)
+
+	CrouchUtils:ApplyVisualCrouch(self.Character, true)
+
+	if TestMode.Logging.LogSlidingSystem then
+		LogService:Info("CHARACTER", "CROUCH CANCEL JUMP EXECUTED", {
+			OldYVelocity = currentVelocity.Y,
+			NewYVelocity = newYVelocity,
+			AirborneTime = airborneTime,
+			DownforceApplied = downforce,
+		})
+	end
+end
+
+function CharacterController:ApplyAirborneDownforce()
+	-- Asymmetric Gravity with Float Decay: longer in air = faster fall
+	if not self.Character or not self.PrimaryPart then
+		return
+	end
+
+	if self.IsGrounded then
+		-- Reset airborne timer when grounded
+		self.FloatDecayStartTime = nil
+		return
+	end
+
+	local gravityConfig = Config.Gameplay.Character.GravityDamping
+	if not gravityConfig or not gravityConfig.Enabled then
+		return
+	end
+
+	local currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+
+	-- ASCENDING (Y > 0): Use Standard Gravity - no extra force
+	if currentVelocity.Y > 0 then
+		self.FloatDecayStartTime = tick() -- Reset decay timer when rising
+		return
+	end
+
+	-- Start tracking airborne time
+	if not self.FloatDecayStartTime then
+		self.FloatDecayStartTime = tick()
+	end
+
+	-- Calculate effective damping with decay
+	local floatDecayConfig = Config.Gameplay.Character.FloatDecay
+	local dampingFactor = gravityConfig.DampingFactor
+
+	if floatDecayConfig and floatDecayConfig.Enabled then
+		local airborneTime = tick() - self.FloatDecayStartTime
+
+		-- VELOCITY-BASED FLOAT THRESHOLD (Rivals-style: faster movement = shorter float)
+		local horizontalSpeed = Vector3.new(currentVelocity.X, 0, currentVelocity.Z).Magnitude
+		local baseFloatDuration = floatDecayConfig.FloatDuration or 0.6
+		local velocityThreshold = floatDecayConfig.VelocityThreshold or 0.5
+		local shrinkRate = floatDecayConfig.ThresholdShrinkRate or 0.005
+
+		-- Calculate dynamic float threshold based on horizontal speed
+		-- At 0 speed: 0.6s float
+		-- At 20 studs/sec: ~0.5s float
+		-- At 40 studs/sec: ~0.4s float
+		-- At 80+ studs/sec: ~0.2s float (clamped to minimum)
+		local effectiveFloatDuration = baseFloatDuration * math.max(velocityThreshold, 1 - (horizontalSpeed * shrinkRate))
+
+		-- After dynamic threshold, start decaying the float
+		if airborneTime > effectiveFloatDuration then
+			local decayTime = airborneTime - effectiveFloatDuration
+
+			-- Decay increases with time and horizontal momentum
+			local decay = decayTime * floatDecayConfig.DecayRate
+			decay = decay + (horizontalSpeed * floatDecayConfig.MomentumFactor)
+
+			-- Reduce damping factor (less float)
+			dampingFactor = math.max(floatDecayConfig.MinDampingFactor, dampingFactor - decay)
+		end
+	end
+
+	-- FALLING: Apply upward force with decayed damping
+	local mass = self.PrimaryPart.AssemblyMass
+	local gravity = workspace.Gravity
+	local dampingForce = mass * gravity * dampingFactor
+
+	local newYVelocity = currentVelocity.Y + (dampingForce / mass * 0.016)
+
+	-- HARD CLAMP at MaxFallSpeed
+	newYVelocity = math.max(newYVelocity, -gravityConfig.MaxFallSpeed)
+
+	self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(
+		currentVelocity.X,
+		newYVelocity,
+		currentVelocity.Z
+	)
+end
+
+function CharacterController:ApplySlopeMagnet()
+	-- Slope Magnet: Only snap when slightly airborne (about to launch off ramp)
+	if not self.Character or not self.PrimaryPart then
+		return false
+	end
+
+	local magnetConfig = Config.Gameplay.Character.SlopeMagnet
+	if not magnetConfig or not magnetConfig.Enabled then
+		return false
+	end
+
+	-- CRITICAL: Only apply when NOT grounded (slightly airborne)
+	if self.IsGrounded then
+		return false
+	end
+
+	-- Don't apply magnet if recently jumped
+	if self.LastJumpTime and (tick() - self.LastJumpTime) < magnetConfig.JumpCooldown then
+		return false
+	end
+
+	local currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+
+	-- Only apply when not jumping up
+	if currentVelocity.Y > 0 then
+		return false
+	end
+
+	-- Cast ray downward to find ground
+	local rayOrigin = self.PrimaryPart.Position
+	local rayDirection = Vector3.new(0, -magnetConfig.RayLength, 0)
+	local rayResult = workspace:Raycast(rayOrigin, rayDirection, self.RaycastParams)
+
+	if not rayResult then
+		return false
+	end
+
+	-- Check minimum height above ground (only activate when about to launch)
+	local groundDistance = rayResult.Distance
+	local minHeight = magnetConfig.MinAirborneHeight or 0.5
+	
+	if groundDistance < minHeight then
+		return false -- Too close to ground, normal physics handles this
+	end
+
+	-- We're slightly airborne and close to ground - apply magnet pull
+	self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(
+		currentVelocity.X,
+		magnetConfig.SnapVelocity,
+		currentVelocity.Z
+	)
+	return true
+end
+
+-- TryVault removed: Vaulting system disabled pending rework
 
 return CharacterController

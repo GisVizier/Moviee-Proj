@@ -24,10 +24,7 @@ local controllers = {
 	"AnimationController",
 	"InteractableController",
 	"ClientCharacterSetup",
-	"ViewmodelController",
-	"WeaponController",
 	"RagdollController",
-	"InventoryController",
 }
 local loadedControllers =
 	ServiceLoader:LoadModules(LocalPlayer:WaitForChild("PlayerScripts").Controllers, controllers, "CLIENT")

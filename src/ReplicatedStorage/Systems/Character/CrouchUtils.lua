@@ -352,6 +352,33 @@ function CrouchUtils:ApplyVisualCrouch(character, skipClearanceCheck)
 		return false
 	end
 
+	-- Dampen velocity when near edges to prevent physics flinging
+	local primaryPart = character.PrimaryPart
+	if primaryPart then
+		local currentVelocity = primaryPart.AssemblyLinearVelocity
+		-- Only dampen if there's significant upward velocity that could cause issues
+		if currentVelocity.Y > 5 then
+			-- Check if we're near an edge (not fully grounded)
+			local raycastParams = RaycastParams.new()
+			raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+			raycastParams.FilterDescendantsInstances = { character }
+			raycastParams.RespectCanCollide = true
+
+			local feetPart = CharacterLocations:GetFeet(character) or primaryPart
+			local rayOrigin = feetPart.Position
+			local rayResult = workspace:Raycast(rayOrigin, Vector3.new(0, -2, 0), raycastParams)
+
+			-- If no ground directly below, we're near an edge - dampen velocity
+			if not rayResult then
+				primaryPart.AssemblyLinearVelocity = Vector3.new(
+					currentVelocity.X,
+					math.min(currentVelocity.Y * 0.3, 2),
+					currentVelocity.Z
+				)
+			end
+		end
+	end
+
 	-- Hide normal parts
 	body.Transparency = 1
 	body.CanCollide = false
