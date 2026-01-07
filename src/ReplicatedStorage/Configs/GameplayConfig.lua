@@ -23,6 +23,10 @@ GameplayConfig.Character = {
 
 	-- Sprint settings
 	AutoSprint = false, -- Auto sprinting disabled
+	
+	-- Slide settings
+	AutoSlide = false, -- AUTO SLIDE: If true, Sprint + Crouch = Slide. If false, Sprint + Crouch = Crouch.
+	AllowStaticSlide = true, -- STATIC SLIDE: Allow sliding from standstill (pressing slide key moves you forward)
 
 	-- Coyote time (late jumps allowed after stepping off ledge)
 	CoyoteTime = 0.12,
@@ -61,9 +65,9 @@ GameplayConfig.Character = {
 	-- Movement physics (Rivals-style: snappy ground, reduced air control)
 	MovementForce = 500,          -- HIGH for instant acceleration
 	FrictionMultiplier = 0.95,    -- HIGH friction for snappy stops
-	AirControlMultiplier = 0.35,  -- REDUCED for less air strafing
+	AirControlMultiplier = 0.2,   -- REDUCED for less air strafing (User request: turning too easy)
 	
-	AirResistance = 0.04,         -- INCREASED air drag
+	AirResistance = 0.1,          -- INCREASED air drag (User request: more air resistance)
 	AirborneSlideDownforce = 100, -- Down force when sliding in air
 
 	-- Fall speed control (ENABLED for faster falling - reduced floatiness)

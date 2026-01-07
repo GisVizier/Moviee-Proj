@@ -249,7 +249,7 @@ function SlidingPhysics:ApplySlideVelocity(deltaTime)
 	local yVelocity = currentVelocity.Y
 	local primaryPart = self.SlidingSystem.PrimaryPart
 	local raycastParams = self.SlidingSystem.RaycastParams
-	
+
 	-- Raycast straight down
 	local downRayDistance = Config.Gameplay.Sliding.GroundCheckDistance or 10
 	local downRay = workspace:Raycast(
@@ -257,7 +257,7 @@ function SlidingPhysics:ApplySlideVelocity(deltaTime)
 		Vector3.new(0, -downRayDistance, 0),
 		raycastParams
 	)
-	
+
 	-- Raycast forward-down to catch upcoming slopes
 	local forwardDownRay = nil
 	local slideSpeed = self.SlidingSystem.SlideVelocity or 0
@@ -272,7 +272,7 @@ function SlidingPhysics:ApplySlideVelocity(deltaTime)
 			end
 		end
 	end
-	
+
 	-- If ANY ground is detected, apply strong stickiness
 	local groundDetected = downRay or forwardDownRay
 	if groundDetected then
@@ -287,24 +287,24 @@ function SlidingPhysics:ApplySlideVelocity(deltaTime)
 				end
 			end
 		end
-		
+
 		local distanceToGround = (primaryPart.Position - bestHit.Position).Magnitude
-		
+
 		-- STRONG DOWNWARD FORCE to stick to surface
 		-- Stronger pull when further from ground
-		local stickStrength = 200 -- Base stick force
+		local stickStrength = 200
 		local distanceMultiplier = math.clamp(distanceToGround / 3, 0.5, 2.0)
 		local stickForce = stickStrength * distanceMultiplier
-		
+
 		-- Apply stick force (pull toward ground)
 		yVelocity = -stickForce
-		
+
 		-- If already moving downward faster, keep that
 		if currentVelocity.Y < yVelocity then
 			yVelocity = currentVelocity.Y
 		end
 	end
-	
+
 	-- CLAMP Y VELOCITY: Prevent extreme values
 	yVelocity = math.clamp(yVelocity, -250, 30)
 
