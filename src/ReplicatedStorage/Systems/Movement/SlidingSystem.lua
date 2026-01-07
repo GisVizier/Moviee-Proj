@@ -382,21 +382,7 @@ function SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
 	local preservedMomentum = currentHorizontalVelocity.Magnitude * Config.Gameplay.Sliding.StartMomentumPreservation
 
 	-- Determine slide direction based on movement direction (directional sliding enabled by default)
-	local slideDirection = movementDirection
-	if movementDirection.Magnitude < 0.001 then
-		-- STATIC SLIDE CHECK
-		local allowStatic = Config.Gameplay.Character.AllowStaticSlide
-		if allowStatic == false then
-			-- If static sliding is disabled and we aren't moving, DON'T slide
-			return false
-		end
-		
-		-- Use character facing direction if moving, or if static slide enabled
-		local lookVector = self.PrimaryPart.CFrame.LookVector
-		slideDirection = Vector3.new(lookVector.X, 0, lookVector.Z).Unit
-	else
-		slideDirection = movementDirection.Unit
-	end
+	local slideDirection = movementDirection.Unit
 
 	self.IsSliding = true
 	self.SlideVelocity = Config.Gameplay.Sliding.InitialVelocity + airborneBonus + preservedMomentum
@@ -492,7 +478,7 @@ function SlidingSystem:StopSlide(transitionToCrouch, _removeVisualCrouchImmediat
 
 	-- RESET friction after slide ends (stop gliding)
 	if self.PrimaryPart then
-		self.PrimaryPart.CustomPhysicalProperties = nil
+		self.PrimaryPart.CustomPhysicalProperties = nil -- Resets to default
 	end
 
 	-- Reset airborne tracking
@@ -533,8 +519,7 @@ function SlidingSystem:StopSlide(transitionToCrouch, _removeVisualCrouchImmediat
 		-- EXPLICIT VISUAL CROUCH REMOVAL: Ensure crouch visuals are removed when not crouching
 		-- This fixes the bug where camera stays at crouch height after slide cancel
 		local CrouchUtils = require(Locations.Modules.Systems.Character.CrouchUtils)
-		-- EXPLICIT VISUAL CROUCH REMOVAL
-		if self.Character then
+		if self.Character and CrouchUtils:IsVisuallycrouched(self.Character) then
 			CrouchUtils:RemoveVisualCrouch(self.Character)
 		end
 		
@@ -582,7 +567,7 @@ function SlidingSystem:UpdateSlide(deltaTime)
 	-- Check if we're still sliding using internal state (don't rely on state manager during update)
 	-- The state manager can be externally modified, causing premature slide stops
 	if not self.IsSliding or not self.PrimaryPart then
-		self:StopSlide(false)
+		self:StopSlide(true) -- true = automatic stop, transition to crouch
 		return
 	end
 
@@ -687,7 +672,7 @@ function SlidingSystem:UpdateSlide(deltaTime)
 					
 					-- If barely moved, cancel slide
 					if distanceMoved < (slideTimeoutConfig.MinMovementDistance * slideTimeoutConfig.DistanceCheckInterval) then
-						self:StopSlide(false)
+						self:StopSlide(true)
 						return
 					end
 				end
@@ -782,7 +767,14 @@ function SlidingSystem:UpdateSlide(deltaTime)
 
 	-- Stop slide if too slow
 	if self.SlideVelocity <= slideConfig.MinVelocity then
-		self:StopSlide(false)
+		-- Check if player should transition to sprinting or crouching
+		local shouldTransitionToCrouch = true
+		if self.CharacterController then
+			local autoSprint = Config.Gameplay.Character.AutoSprint
+			local isSprinting = self.CharacterController.IsSprinting or autoSprint
+			shouldTransitionToCrouch = not isSprinting
+		end
+		self:StopSlide(shouldTransitionToCrouch)
 		return
 	end
 end

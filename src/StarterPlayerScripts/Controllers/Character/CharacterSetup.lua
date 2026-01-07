@@ -145,27 +145,10 @@ function CharacterSetup:ConnectToInputs(inputManager, cameraController)
 		self:HandleSprint(isSprinting)
 	end)
 
-	-- SLIDE: Separate key (Left Ctrl / RMB by default) - tries to slide
-	self.CharacterController.InputManager:ConnectToInput("Slide", function(isSliding)
-		self.CharacterController.IsSliding = isSliding
-		self.CharacterController:HandleSlideInput(isSliding)
-	end)
-
-	-- CROUCH: Separate key (C by default) - direct crouch toggle
 	self.CharacterController.InputManager:ConnectToInput("Crouch", function(isCrouching)
 		self.CharacterController.IsCrouching = isCrouching
-		
-		-- AUTO SLIDE CHECK: Sprint + Crouch = Slide (if enabled)
-		local autoSlide = Config.Gameplay.Character.AutoSlide
-		local isSprinting = self.CharacterController.IsSprinting
-		
-		if autoSlide and isSprinting and isCrouching then
-			-- Redirect to slide if sprinting and AutoSlide is on
-			self.CharacterController:HandleSlideInput(isCrouching)
-		else
-			-- Otherwise just crouch (or stop crouching)
-			self.CharacterController:HandleCrouch(isCrouching)
-		end
+		-- Handle crouch input with slide prioritization logic
+		self.CharacterController:HandleCrouchWithSlidePriority(isCrouching)
 	end)
 
 	-- Connect camera mode toggle

@@ -56,7 +56,6 @@ CharacterController.AirborneStartTime = 0
 CharacterController.CrouchCancelUsedThisJump = false
 CharacterController.JustLanded = false
 CharacterController.LandingVelocity = Vector3.new(0, 0, 0)
-CharacterController.LastAppliedForce = Vector3.new(0, 0, 0)  -- For smooth force interpolation
 
 CharacterController.InputManager = nil
 CharacterController.CameraController = nil
@@ -153,7 +152,7 @@ function CharacterController:StartMovementLoop()
 	LogService:Debug("CHARACTER", "Movement loop started successfully")
 end
 
-function CharacterController:UpdateMovement(deltaTime)
+function CharacterController:UpdateMovement(_deltaTime)
 	if not ValidationUtils:IsPrimaryPartValid(self.PrimaryPart) or not self.VectorForce then
 		return
 	end
@@ -206,7 +205,7 @@ function CharacterController:UpdateMovement(deltaTime)
 
 	-- Priority 3: Floaty Fall (only if not grounded and not magnetized)
 	if not wasMagnetized then
-		self:ApplyAirborneDownforce(deltaTime)
+		self:ApplyAirborneDownforce()
 	end
 
 	-- Log slope angle every second
@@ -242,25 +241,20 @@ function CharacterController:UpdateMovement(deltaTime)
 			})
 		end
 
-		-- Check if static slide is allowed (sliding without movement input)
-		local allowStaticSlide = Config.Gameplay.Character.AllowStaticSlide
-		local hasMovementOrStaticAllowed = currentDirection.Magnitude > 0 or allowStaticSlide
-
-		if hasMovementOrStaticAllowed then
+		if currentDirection.Magnitude > 0 then
 			if TestMode.Logging.LogSlidingSystem then
 				LogService:Info("SLIDING", "SLIDE BUFFER EXECUTED SUCCESSFULLY", {
 					BufferDuration = tick() - SlidingSystem.SlideBufferStartTime,
-					ExecutionTrigger = currentDirection.Magnitude > 0 and "Player landed with movement input" or "Static slide from buffer",
+					ExecutionTrigger = "Player landed with movement input",
 					MovementMagnitude = currentDirection.Magnitude,
-					AllowStaticSlide = allowStaticSlide,
 				})
 			end
 			SlidingSystem:StartSlide(currentDirection, currentCameraAngle)
 		else
 			if TestMode.Logging.LogSlidingSystem then
-				LogService:Info("CHARACTER", "Cancelling slide buffer - no movement input and static slide disabled")
+				LogService:Info("CHARACTER", "Cancelling slide buffer - no movement input")
 			end
-			SlidingSystem:CancelSlideBuffer("No movement input at landing and static slide disabled")
+			SlidingSystem:CancelSlideBuffer("No movement input at landing")
 		end
 	end
 
@@ -473,20 +467,7 @@ function CharacterController:ApplyMovement()
 		end
 	end
 
-	local targetForce = vector3_new(moveForce.X, verticalForce, moveForce.Z)
-	
-	-- SMOOTH FORCE INTERPOLATION: Spring-like smooth force transitions
-	-- When airborne, smoothly interpolate toward target force for natural feel
-	-- When grounded, apply force more directly for responsive movement
-	local smoothingFactor = 0.15  -- Lower = smoother but more lag, Higher = snappier
-	if self.IsGrounded then
-		smoothingFactor = 0.4  -- More responsive on ground
-	else
-		smoothingFactor = 0.12  -- Smoother in air for spring-like effect
-	end
-	
-	local finalForce = self.LastAppliedForce:Lerp(targetForce, smoothingFactor)
-	self.LastAppliedForce = finalForce
+	local finalForce = vector3_new(moveForce.X, verticalForce, moveForce.Z)
 	self.VectorForce.Force = finalForce
 end
 
@@ -565,7 +546,6 @@ function CharacterController:HandleSlideInput(isCrouching)
 	end
 
 	if isCrouching then
-		-- Try to start slide if grounded
 		local canSlide, reason = SlidingSystem:CanStartSlide(
 			self.MovementInput,
 			isCrouching,
@@ -575,23 +555,10 @@ function CharacterController:HandleSlideInput(isCrouching)
 		if canSlide then
 			local currentCameraAngle = math_deg(self.CachedCameraYAngle)
 			local movementDirection = self:CalculateMovementDirection()
-			SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
-		else
-			-- If can't slide, try to buffer if airborne
-			if not self.IsGrounded then
-				local canBuffer = SlidingSystem:CanBufferSlide(
-					self.MovementInput,
-					isCrouching,
-					self.IsGrounded,
-					self
-				)
-
-				if canBuffer then
-					local movementDirection = self:CalculateMovementDirection()
-					SlidingSystem:StartSlideBuffer(movementDirection, false)
-				end
+			if movementDirection.Magnitude > 0 then
+				SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
 			end
-
+		else
 			LogService:Debug("SLIDING", "Slide attempt failed in HandleSlideInput", {
 				Reason = reason,
 				MovementMagnitude = self.MovementInput.Magnitude,
@@ -602,13 +569,14 @@ function CharacterController:HandleSlideInput(isCrouching)
 		end
 	else
 		if SlidingSystem.IsSliding then
-			SlidingSystem:StopSlide(false, true)
-			self:StopUncrouchChecking()
-		end
-
-		-- Cancel slide buffer if V key released while airborne
-		if SlidingSystem.IsSlideBuffered then
-			SlidingSystem:CancelSlideBuffer("Slide key released")
+			if CrouchUtils:IsVisuallycrouched(self.Character) and not self:CanUncrouch() then
+				SlidingSystem:StopSlide(true, false)
+				self:StartUncrouchChecking()
+				return
+			else
+				SlidingSystem:StopSlide(false, true)
+				self:StopUncrouchChecking()
+			end
 		end
 	end
 end
@@ -762,12 +730,7 @@ function CharacterController:CanUncrouch()
 
 	local function hasCollidableObstruction(parts)
 		for _, part in ipairs(parts) do
-			if part.CanCollide and not part:IsA("Terrain") then
-				LogService:Debug("CROUCH", "Obstruction detected", {
-					PartName = part.Name,
-					PartParent = part.Parent and part.Parent.Name,
-					CanCollide = part.CanCollide,
-				})
+			if part.CanCollide then
 				return true
 			end
 		end
@@ -927,15 +890,7 @@ function CharacterController:CheckCrouchCancelJump()
 		currentVelocity.Z
 	)
 
-	-- FIX: Disable crouch when slide cancelling (jumping out of slide)
-	-- User request: "slide cancel(when you jump out of the slide) your crouch shouldnt be active"
-	self.IsCrouching = false
-	CrouchUtils:Uncrouch(self.Character) -- Force uncrouch visual
-	
-	-- Also notify input manager if possible (optional, but good for consistency)
-	if self.InputManager then
-		self.InputManager.IsCrouching = false
-	end
+	CrouchUtils:ApplyVisualCrouch(self.Character, true)
 
 	if TestMode.Logging.LogSlidingSystem then
 		LogService:Info("CHARACTER", "CROUCH CANCEL JUMP EXECUTED", {
@@ -947,7 +902,7 @@ function CharacterController:CheckCrouchCancelJump()
 	end
 end
 
-function CharacterController:ApplyAirborneDownforce(deltaTime)
+function CharacterController:ApplyAirborneDownforce()
 	-- Asymmetric Gravity with Float Decay: longer in air = faster fall
 	if not self.Character or not self.PrimaryPart then
 		return
@@ -958,9 +913,6 @@ function CharacterController:ApplyAirborneDownforce(deltaTime)
 		self.FloatDecayStartTime = nil
 		return
 	end
-	
-	-- Default to 60 FPS delta if not provided (fallback)
-	deltaTime = deltaTime or 0.016
 
 	local gravityConfig = Config.Gameplay.Character.GravityDamping
 	if not gravityConfig or not gravityConfig.Enabled then
@@ -1018,7 +970,7 @@ function CharacterController:ApplyAirborneDownforce(deltaTime)
 	local gravity = workspace.Gravity
 	local dampingForce = mass * gravity * dampingFactor
 
-	local newYVelocity = currentVelocity.Y + (dampingForce / mass * deltaTime)
+	local newYVelocity = currentVelocity.Y + (dampingForce / mass * 0.016)
 
 	-- HARD CLAMP at MaxFallSpeed
 	newYVelocity = math.max(newYVelocity, -gravityConfig.MaxFallSpeed)

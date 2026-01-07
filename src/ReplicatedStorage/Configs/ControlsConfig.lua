@@ -77,16 +77,9 @@ ControlsConfig.CustomizableKeybinds = {
 	},
 	{
 		Key = "Slide",
-		Label = "Slide",
-		DefaultPrimary = Enum.KeyCode.V,
-		DefaultSecondary = nil,
-		Category = "Movement",
-	},
-	{
-		Key = "Crouch",
-		Label = "Crouch",
-		DefaultPrimary = Enum.KeyCode.C,
-		DefaultSecondary = nil,
+		Label = "Slide / Crouch",
+		DefaultPrimary = Enum.KeyCode.LeftControl,
+		DefaultSecondary = Enum.UserInputType.MouseButton2,
 		Category = "Movement",
 	},
 	-- UI keys
@@ -117,15 +110,8 @@ ControlsConfig.CustomizableControllerKeybinds = {
 	},
 	{
 		Key = "Slide",
-		Label = "Slide",
+		Label = "Slide / Crouch",
 		DefaultPrimary = Enum.KeyCode.ButtonL2,
-		DefaultSecondary = nil,
-		Category = "Movement",
-	},
-	{
-		Key = "Crouch",
-		Label = "Crouch",
-		DefaultPrimary = Enum.KeyCode.ButtonB,
 		DefaultSecondary = nil,
 		Category = "Movement",
 	},
