@@ -32,14 +32,15 @@ GameplayConfig.Character = {
 		Enabled = true,             -- Enable/disable wall jumping
 		VerticalBoost = 45,         -- RIVALS: Strong upward boost for chaining
 		HorizontalBoost = 25,       -- RIVALS: Camera direction boost (reduced)
-		WallPushForce = 25,         -- RIVALS: STRONG push away from wall (prevents sticking)
+		WallPushForce = 50,         -- INCREASED: Strong push away from wall
+		AnglePushMultiplier = 1.5,  -- NEW: Controls reflection angle (higher = more angle-based push)
 
 		WallDetectionDistance = 3.0, -- RIVALS: Quick detection (3 studs = instant response)
 		MinWallAngle = 30,           -- Lower threshold for easier wall detection
 		RequireAirborne = true,      -- RIVALS: Must be airborne to wall jump
 		RequireSprinting = false,    -- RIVALS: No sprint requirement (quick tap)
 		ExcludeDuringSlide = true,   -- Prevent wall jump while sliding
-		MaxCharges = 2,              -- RIVALS: 2 charges, reset on landing
+		MaxCharges = 3,              -- INCREASED: 3 charges for more wall jump chains
 		CooldownBetweenJumps = 0.15, -- RIVALS: Brief cooldown to prevent spam (0.15s)
 	},
 
@@ -61,22 +62,22 @@ GameplayConfig.Character = {
 	-- Movement physics (Rivals-style: snappy ground, reduced air control)
 	MovementForce = 500,          -- HIGH for instant acceleration
 	FrictionMultiplier = 0.95,    -- HIGH friction for snappy stops
-	AirControlMultiplier = 0.35,  -- REDUCED for less air strafing
+	AirControlMultiplier = 0.18,  -- VERY REDUCED: Much harder to switch directions airborne
 	
-	AirResistance = 0.04,         -- INCREASED air drag
+	AirResistance = 25.12,         -- SIGNIFICANTLY INCREASED: Very hard to change direction in air
 	AirborneSlideDownforce = 100, -- Down force when sliding in air
 
 	-- Fall speed control (ENABLED for faster falling - reduced floatiness)
 	FallSpeed = {
 		Enabled = true,           -- ENABLED for faster falling
-		MaxFallSpeed = 180,       -- INCREASED: Faster max fall speed
+		MaxFallSpeed = 220,       -- FASTER: Higher terminal velocity
 		DragMultiplier = 0.1,     -- Less drag near terminal velocity
 		AscentDrag = 0.02,        -- Light drag during ascent
-		FallAcceleration = 80,    -- INCREASED: Extra downward force during fall
+		FallAcceleration = 120,   -- MUCH FASTER: Strong downward acceleration
 		AscentGravityReduction = 0.35, -- 35% gravity reduction during ascent
 
-		HangTimeThreshold = 3,    -- REDUCED: Less hang time at peak
-		HangTimeDrag = 0.03,      -- REDUCED: Less hang at peak
+		HangTimeThreshold = 2,    -- REDUCED: Even less hang time at peak
+		HangTimeDrag = 0.02,      -- REDUCED: Less hang at peak
 	},
 
 	-- Fall dampening (DISABLED - use standard gravity)
@@ -285,6 +286,9 @@ GameplayConfig.Character = {
 -- ============================================================================
 GameplayConfig.Sliding = {
 
+	-- Auto-slide: If true, sprinting + crouch will trigger slide. If false, use dedicated slide keybind only.
+	AutoSlide = false,
+
 	-- Slide physics (longer slides with less friction)
 	InitialVelocity = 70,    -- Backup velocity system
 	MinVelocity = 5,         -- LOWERED: Stop slide when very slow (longer slides)
@@ -379,30 +383,30 @@ GameplayConfig.Sliding = {
 
 	SlideBuffer = {}, -- Stores buffered slide input state
 
-	-- Jump cancel system
-	JumpCancel = {
-		Enabled = true,
-		JumpHeight = 35,
-		MinHorizontalPower = 14,
-		MaxHorizontalPower = 26,
+	-- Jump cancel system (Slide Jump - refined for cooler momentum-based feel)
+    JumpCancel = {
+        Enabled = true,
+        JumpHeight = 50.75,           -- REDUCED: Lower jump for cooler horizontal focus
+        MinHorizontalPower = 18,   -- INCREASED: More horizontal momentum
+        MaxHorizontalPower = 32,   -- INCREASED: Higher cap for speed
 
-		VelocityScaling = 0.35,
-		MomentumPreservation = 0.5,
-		CoyoteTime = 0.1,
+        VelocityScaling = 0.6,    -- INCREASED: Better momentum transfer
+        MomentumPreservation = 0.35, -- INCREASED: More slide momentum kept
+        CoyoteTime = 0.1,
 
-		-- Boost while jumping uphill
-		UphillBoost = {
-			Enabled = true,
-			SlopeThreshold = 0.25,
-			MinVerticalBoost = 58,
-			MaxVerticalBoost = 82,
-			MaxSlopeAngle = 50,
-			ScalingExponent = 1.2,
-			HorizontalVelocityScale = 0.25,
-			MinHorizontalVelocity = 5,
-			MinUphillAlignment = -0.4,
-		},
-	},
+        -- Boost while jumping uphill
+        UphillBoost = {
+            Enabled = true,
+            SlopeThreshold = 0.25,
+            MinVerticalBoost = 50,   -- REDUCED: Lower uphill jumps too
+            MaxVerticalBoost = 70,   -- REDUCED: Cap uphill boost
+            MaxSlopeAngle = 50,
+            ScalingExponent = 1.2,
+            HorizontalVelocityScale = 0.35,  -- INCREASED: More forward momentum
+            MinHorizontalVelocity = 8,       -- INCREASED: Higher minimum
+            MinUphillAlignment = -0.4,
+        },
+    },
 }
 
 return GameplayConfig

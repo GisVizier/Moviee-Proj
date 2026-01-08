@@ -28,7 +28,7 @@ local MovementStateManager = require(Locations.Modules.Systems.Movement.Movement
 ]]
 
 -- Charge system tracking (Rivals-style: limited charges + cooldown)
-WallJumpUtils.RemainingCharges = 2 -- Start with full charges (matches config)
+WallJumpUtils.RemainingCharges = 3 -- Start with full charges (matches config: 3 charges)
 WallJumpUtils.HasResetThisLanding = true -- Track if charges were already reset this landing
 WallJumpUtils.LastWallJumpTime = 0 -- Track last wall jump for cooldown
 
@@ -181,13 +181,42 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles, char
 		wallNormalHorizontal = cameraDirection
 	end
 
-	-- RIVALS-STYLE FIX: Prioritize pushing AWAY from wall to prevent sticking
-	-- Primary force: Strong push away from wall (prevents wall-stick bug)
-	-- Secondary force: Camera direction for player control
-	local wallPushVelocity = wallNormalHorizontal * config.WallPushForce
+	-- ANGLED PUSH-OFF: Calculate push direction based on incoming approach velocity
+	-- This creates a bounce-like effect where the exit angle depends on entry angle
+	local currentVelocity = primaryPart.AssemblyLinearVelocity
+	local incomingHorizontal = Vector3.new(currentVelocity.X, 0, currentVelocity.Z)
+	local angleMultiplier = config.AnglePushMultiplier or 1.5
+	
+	local pushDirection
+	if incomingHorizontal.Magnitude > 1 then
+		-- Normalize incoming direction
+		local incomingDir = incomingHorizontal.Unit
+		
+		-- Reflect off wall: reflection = incoming - 2 * (incoming · normal) * normal
+		local dotProduct = incomingDir:Dot(wallNormalHorizontal)
+		local reflection = incomingDir - 2 * dotProduct * wallNormalHorizontal
+		
+		-- Blend reflection with pure wall normal based on angleMultiplier
+		-- Higher multiplier = more angle-based, lower = more straight push-off
+		local blendedDirection = (reflection * angleMultiplier + wallNormalHorizontal)
+		if blendedDirection.Magnitude > 0.01 then
+			pushDirection = blendedDirection.Unit
+		else
+			pushDirection = wallNormalHorizontal
+		end
+		
+		print("[WALL_JUMP] Angled push-off - IncomingDot:", dotProduct, "ReflectionAngle:", math.deg(math.acos(reflection:Dot(wallNormalHorizontal))))
+	else
+		-- No significant incoming velocity, push straight away from wall
+		pushDirection = wallNormalHorizontal
+		print("[WALL_JUMP] No incoming velocity - straight push-off from wall")
+	end
+
+	-- Calculate final horizontal velocity
+	local wallPushVelocity = pushDirection * config.WallPushForce
 	local cameraPushVelocity = cameraDirection * config.HorizontalBoost
 
-	-- Combine: Wall push is PRIMARY, camera direction is secondary
+	-- Combine: Angled wall push is PRIMARY, camera direction is secondary
 	local horizontalVelocity = wallPushVelocity + cameraPushVelocity
 
 	-- Vertical boost
@@ -213,6 +242,20 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles, char
 	-- Trigger wall boost animation (directional based on wall jump direction)
 	local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
 	local animationController = ServiceRegistry:GetController("AnimationController")
+	
+	-- If this was the last charge, trigger falling animation after a brief delay
+	-- This puts the player in a visible "falling" state when charges are depleted
+	if self.RemainingCharges <= 0 and animationController then
+		-- Short delay so the wall boost animation plays briefly first, then transitions to falling
+		task.delay(0.3, function()
+			-- Only play falling if still airborne and no wall jump happened since
+			if self.RemainingCharges <= 0 and animationController.PlayFallingAnimation then
+				print("[WALL_JUMP] All charges depleted - triggering falling animation")
+				animationController:PlayFallingAnimation()
+			end
+		end)
+	end
+	
 	if animationController and animationController.TriggerWallBoostAnimation then
 		-- Calculate the angle between camera direction and wall normal to determine jump direction
 		local cameraDirXZ = Vector3.new(cameraDirection.X, 0, cameraDirection.Z)

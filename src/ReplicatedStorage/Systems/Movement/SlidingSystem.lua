@@ -382,16 +382,52 @@ function SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
 	local preservedMomentum = currentHorizontalVelocity.Magnitude * Config.Gameplay.Sliding.StartMomentumPreservation
 
 	-- Determine slide direction based on movement direction (directional sliding enabled by default)
-	local slideDirection = movementDirection.Unit
+	local slideDirection
+	if movementDirection.Magnitude < 0.001 then
+		-- Use character facing direction if no valid movement input
+		local lookVector = self.PrimaryPart.CFrame.LookVector
+		slideDirection = Vector3.new(lookVector.X, 0, lookVector.Z).Unit
+	else
+		slideDirection = movementDirection.Unit
+	end
 
 	self.IsSliding = true
 	self.SlideVelocity = Config.Gameplay.Sliding.InitialVelocity + airborneBonus + preservedMomentum
 	self.SlideDirection = slideDirection
 	self.OriginalSlideDirection = slideDirection
+	
+	-- STANDSTILL SLIDE FIX: Apply immediate velocity if starting without momentum
+	-- Use BodyVelocity for network-friendly application (works in Team Test)
+	if currentHorizontalVelocity.Magnitude < 5 then
+		local immediateVelocity = slideDirection * self.SlideVelocity
+		
+		-- Create temporary BodyVelocity to ensure velocity is applied across network
+		local initVel = Instance.new("BodyVelocity")
+		initVel.Name = "SlideInitVelocity"
+		initVel.MaxForce = Vector3.new(math.huge, 0, math.huge) -- Horizontal only
+		initVel.Velocity = Vector3.new(immediateVelocity.X, 0, immediateVelocity.Z)
+		initVel.Parent = self.PrimaryPart
+		
+		-- Also set AssemblyLinearVelocity for immediate effect
+		self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(
+			immediateVelocity.X,
+			self.PrimaryPart.AssemblyLinearVelocity.Y,
+			immediateVelocity.Z
+		)
+		
+		-- Remove after a short time (will be replaced by SlideBodyVelocity)
+		task.delay(0.05, function()
+			if initVel and initVel.Parent then
+				initVel:Destroy()
+			end
+		end)
+	end
 
 	-- IMPULSE SLIDE: Apply explosive speed boost ("The Pop")
+	-- Only apply when player has existing momentum (prevents glitch on standstill slides)
 	local impulseConfig = Config.Gameplay.Sliding.ImpulseSlide
-	if impulseConfig and impulseConfig.Enabled then
+	local hasExistingMomentum = currentHorizontalVelocity.Magnitude > 5 -- Minimum speed to apply impulse
+	if impulseConfig and impulseConfig.Enabled and hasExistingMomentum then
 		local mass = self.PrimaryPart.AssemblyMass
 		local impulseMagnitude = mass * impulseConfig.ImpulsePower
 		local impulseVector = slideDirection * impulseMagnitude
@@ -516,11 +552,11 @@ function SlidingSystem:StopSlide(transitionToCrouch, _removeVisualCrouchImmediat
 	if transitionToCrouch then
 		MovementStateManager:TransitionTo(MovementStateManager.States.Crouching)
 	else
-		-- EXPLICIT VISUAL CROUCH REMOVAL: Ensure crouch visuals are removed when not crouching
-		-- This fixes the bug where camera stays at crouch height after slide cancel
+		-- FORCE VISUAL CROUCH REMOVAL: Always remove crouch visuals when transitioning to standing
 		local CrouchUtils = require(Locations.Modules.Systems.Character.CrouchUtils)
-		if self.Character and CrouchUtils:IsVisuallycrouched(self.Character) then
-			CrouchUtils:RemoveVisualCrouch(self.Character)
+		if self.Character then
+			CrouchUtils:Uncrouch(self.Character) -- Reset internal state
+			CrouchUtils:RemoveVisualCrouch(self.Character) -- Reset visuals
 		end
 		
 		-- Check if player is still holding sprint key or has auto-sprint enabled
@@ -567,7 +603,7 @@ function SlidingSystem:UpdateSlide(deltaTime)
 	-- Check if we're still sliding using internal state (don't rely on state manager during update)
 	-- The state manager can be externally modified, causing premature slide stops
 	if not self.IsSliding or not self.PrimaryPart then
-		self:StopSlide(true) -- true = automatic stop, transition to crouch
+		self:StopSlide(false) -- false = transition to standing (not crouch)
 		return
 	end
 
@@ -672,7 +708,7 @@ function SlidingSystem:UpdateSlide(deltaTime)
 					
 					-- If barely moved, cancel slide
 					if distanceMoved < (slideTimeoutConfig.MinMovementDistance * slideTimeoutConfig.DistanceCheckInterval) then
-						self:StopSlide(true)
+						self:StopSlide(false)
 						return
 					end
 				end
@@ -765,16 +801,9 @@ function SlidingSystem:UpdateSlide(deltaTime)
 	-- Apply velocity
 	self:ApplySlideVelocity(cappedDeltaTime)
 
-	-- Stop slide if too slow
+	-- Stop slide if too slow - ALWAYS stand up (never transition to crouch)
 	if self.SlideVelocity <= slideConfig.MinVelocity then
-		-- Check if player should transition to sprinting or crouching
-		local shouldTransitionToCrouch = true
-		if self.CharacterController then
-			local autoSprint = Config.Gameplay.Character.AutoSprint
-			local isSprinting = self.CharacterController.IsSprinting or autoSprint
-			shouldTransitionToCrouch = not isSprinting
-		end
-		self:StopSlide(shouldTransitionToCrouch)
+		self:StopSlide(false) -- false = transition to standing (user request: "stand up when slide ends")
 		return
 	end
 end

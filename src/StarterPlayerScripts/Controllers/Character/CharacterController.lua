@@ -205,7 +205,7 @@ function CharacterController:UpdateMovement(_deltaTime)
 
 	-- Priority 3: Floaty Fall (only if not grounded and not magnetized)
 	if not wasMagnetized then
-		self:ApplyAirborneDownforce()
+		self:ApplyAirborneDownforce(_deltaTime)
 	end
 
 	-- Log slope angle every second
@@ -540,43 +540,74 @@ function CharacterController:HandleCrouch(isCrouching)
 	end
 end
 
-function CharacterController:HandleSlideInput(isCrouching)
+function CharacterController:HandleSlideInput(isSliding)
 	if not self.Character then
 		return
 	end
 
-	if isCrouching then
+	if isSliding then
+		local movementDirection
+		if self.MovementInput.Magnitude < 0.01 then
+			movementDirection = MovementUtils:CalculateWorldMovementDirection(
+				vector2_new(0, 1),
+				self.CachedCameraYAngle,
+				true
+			)
+		else
+			movementDirection = self:CalculateMovementDirection()
+		end
+
 		local canSlide, reason = SlidingSystem:CanStartSlide(
-			self.MovementInput,
-			isCrouching,
+			vector2_new(0, 1),
+			true,
 			self.IsGrounded
 		)
 
 		if canSlide then
 			local currentCameraAngle = math_deg(self.CachedCameraYAngle)
-			local movementDirection = self:CalculateMovementDirection()
-			if movementDirection.Magnitude > 0 then
-				SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
+			SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
+		elseif not self.IsGrounded then
+			-- AIRBORNE BUFFERING: Buffer the slide to execute on landing
+			local canBuffer = SlidingSystem:CanBufferSlide(
+				self.MovementInput,
+				true,
+				self.IsGrounded,
+				self
+			)
+			if canBuffer then
+				SlidingSystem:StartSlideBuffer(movementDirection, false)
+				LogService:Debug("SLIDING", "Slide buffered while airborne")
 			end
 		else
 			LogService:Debug("SLIDING", "Slide attempt failed in HandleSlideInput", {
 				Reason = reason,
-				MovementMagnitude = self.MovementInput.Magnitude,
 				IsGrounded = self.IsGrounded,
-				IsCrouching = isCrouching,
 				TimeSinceLastSlide = tick() - SlidingSystem.LastSlideEndTime,
 			})
 		end
 	else
+		-- V released - stop slide if active
 		if SlidingSystem.IsSliding then
-			if CrouchUtils:IsVisuallycrouched(self.Character) and not self:CanUncrouch() then
-				SlidingSystem:StopSlide(true, false)
-				self:StartUncrouchChecking()
-				return
-			else
-				SlidingSystem:StopSlide(false, true)
-				self:StopUncrouchChecking()
-			end
+			SlidingSystem:StopSlide(false, true)
+		end
+		
+		-- ALWAYS clear crouch state when V is released (even if slide already ended)
+		self:StopUncrouchChecking()
+		self.IsCrouching = false
+		if self.InputManager then
+			self.InputManager.IsCrouching = false
+		end
+		
+		-- Force visual uncrouch ONLY if actually visually crouched (prevents collision issues)
+		if self.Character and CrouchUtils:IsVisuallycrouched(self.Character) then
+			CrouchUtils:Uncrouch(self.Character)
+			CrouchUtils:RemoveVisualCrouch(self.Character)
+		end
+		
+		-- FORCE state to Walking to ensure no stuck states
+		local MovementStateManager = require(Locations.Modules.Systems.Movement.MovementStateManager)
+		if not MovementStateManager:IsWalking() and not MovementStateManager:IsSprinting() then
+			MovementStateManager:TransitionTo(MovementStateManager.States.Walking)
 		end
 	end
 end
@@ -591,6 +622,7 @@ function CharacterController:HandleCrouchWithSlidePriority(isCrouching)
 		local timeSinceLastCrouch = currentTime - self.LastCrouchTime
 		local isSprinting = MovementStateManager:IsSprinting()
 		local hasMovementInput = self.MovementInput.Magnitude > 0
+		local autoSlideEnabled = Config.Gameplay.Sliding.AutoSlide
 
 		local shouldApplyCooldown = timeSinceLastCrouch >= (Config.Gameplay.Cooldowns.Crouch - 0.001)
 		local isCrouchCooldownActive = SlidingSystem:IsCrouchCooldownActive(self)
@@ -600,6 +632,7 @@ function CharacterController:HandleCrouchWithSlidePriority(isCrouching)
 				TimeSinceLastCrouch = string.format("%.3f", timeSinceLastCrouch),
 				ShouldApplyCooldown = shouldApplyCooldown,
 				IsCrouchCooldownActive = isCrouchCooldownActive,
+				AutoSlideEnabled = autoSlideEnabled,
 			})
 		end
 
@@ -610,7 +643,8 @@ function CharacterController:HandleCrouchWithSlidePriority(isCrouching)
 		local timeSinceLastSlide = tick() - SlidingSystem.LastSlideEndTime
 		local isLikelyTryingToCrouchAfterSlide = timeSinceLastSlide < 0.5 and timeSinceLastCrouch < 0.3
 
-		if isSprinting and hasMovementInput and not isLikelyTryingToCrouchAfterSlide then
+		if autoSlideEnabled and isSprinting and hasMovementInput and not isLikelyTryingToCrouchAfterSlide then
+			local movementDirection = self:CalculateMovementDirection()
 			local canSlide, reason = SlidingSystem:CanStartSlide(
 				self.MovementInput,
 				isCrouching,
@@ -619,25 +653,25 @@ function CharacterController:HandleCrouchWithSlidePriority(isCrouching)
 
 			if canSlide then
 				if TestMode.Logging.LogSlidingSystem then
-					LogService:Debug("SLIDING", "Using regular slide", {
+					LogService:Debug("SLIDING", "Using auto-slide (sprint + crouch)", {
 						TimeSinceLastSlide = tick() - SlidingSystem.LastSlideEndTime,
 						CooldownRequired = Config.Gameplay.Cooldowns.Slide,
 					})
 				end
-				self:HandleSlideInput(isCrouching)
+				local currentCameraAngle = math_deg(self.CachedCameraYAngle)
+				SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
 				return
 			else
-				LogService:Debug("SLIDING", "Slide attempt failed in HandleCrouchWithSlidePriority", {
+				LogService:Debug("SLIDING", "Auto-slide attempt failed", {
 					Reason = reason,
 					MovementMagnitude = self.MovementInput.Magnitude,
 					IsGrounded = self.IsGrounded,
-					IsCrouching = isCrouching,
 					TimeSinceLastSlide = tick() - SlidingSystem.LastSlideEndTime,
 				})
 			end
 		end
 
-		if not self.IsGrounded and isSprinting and hasMovementInput then
+		if autoSlideEnabled and not self.IsGrounded and isSprinting and hasMovementInput then
 			local canBuffer, reason = SlidingSystem:CanBufferSlide(
 				self.MovementInput,
 				isCrouching,
@@ -647,7 +681,7 @@ function CharacterController:HandleCrouchWithSlidePriority(isCrouching)
 
 			if canBuffer then
 				if TestMode.Logging.LogSlidingSystem then
-					LogService:Debug("SLIDING", "Buffering regular slide", {
+					LogService:Debug("SLIDING", "Buffering auto-slide", {
 						MovementMagnitude = self.MovementInput.Magnitude,
 						IsAirborne = not self.IsGrounded,
 					})
@@ -890,7 +924,13 @@ function CharacterController:CheckCrouchCancelJump()
 		currentVelocity.Z
 	)
 
-	CrouchUtils:ApplyVisualCrouch(self.Character, true)
+	-- Force uncrouch when jumping out of slide  
+	self.IsCrouching = false
+	CrouchUtils:Uncrouch(self.Character)
+	CrouchUtils:RemoveVisualCrouch(self.Character)
+	if self.InputManager then
+		self.InputManager.IsCrouching = false
+	end
 
 	if TestMode.Logging.LogSlidingSystem then
 		LogService:Info("CHARACTER", "CROUCH CANCEL JUMP EXECUTED", {
@@ -902,7 +942,7 @@ function CharacterController:CheckCrouchCancelJump()
 	end
 end
 
-function CharacterController:ApplyAirborneDownforce()
+function CharacterController:ApplyAirborneDownforce(deltaTime)
 	-- Asymmetric Gravity with Float Decay: longer in air = faster fall
 	if not self.Character or not self.PrimaryPart then
 		return
@@ -970,7 +1010,7 @@ function CharacterController:ApplyAirborneDownforce()
 	local gravity = workspace.Gravity
 	local dampingForce = mass * gravity * dampingFactor
 
-	local newYVelocity = currentVelocity.Y + (dampingForce / mass * 0.016)
+	local newYVelocity = currentVelocity.Y + (dampingForce / mass * deltaTime)
 
 	-- HARD CLAMP at MaxFallSpeed
 	newYVelocity = math.max(newYVelocity, -gravityConfig.MaxFallSpeed)

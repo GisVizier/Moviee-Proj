@@ -358,14 +358,18 @@ function SlidingState:ExecuteJumpCancel(slideDirection, characterController)
 		-- Check if we can uncrouch before stopping slide (using collision parts like CharacterController)
 		local canUncrouch = self:CanUncrouchAfterJumpSlide()
 		if canUncrouch then
-			-- Stop the slide and transition to walking (remove crouch)
-			self.SlidingSystem:StopSlide(false, true) -- false = don't transition to crouch, true = remove visual
+			self.SlidingSystem:StopSlide(false, true)
+			if characterController then
+				characterController.IsCrouching = false
+				if characterController.InputManager then
+					characterController.InputManager.IsCrouching = false
+				end
+			end
 			if TestMode.Logging.LogSlidingSystem then
-				LogService:Info("SLIDING", "Jump cancel: slide stopped, transitioning to walking")
+				LogService:Info("SLIDING", "Jump cancel: slide stopped, crouch input cleared")
 			end
 		else
-			-- Can't uncrouch due to obstruction, maintain crouch state
-			self.SlidingSystem:StopSlide(true, false) -- true = transition to crouch, false = keep visual
+			self.SlidingSystem:StopSlide(true, false)
 			if TestMode.Logging.LogSlidingSystem then
 				LogService:Info(
 					"SLIDING",

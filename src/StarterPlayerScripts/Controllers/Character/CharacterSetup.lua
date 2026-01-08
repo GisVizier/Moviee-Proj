@@ -147,8 +147,11 @@ function CharacterSetup:ConnectToInputs(inputManager, cameraController)
 
 	self.CharacterController.InputManager:ConnectToInput("Crouch", function(isCrouching)
 		self.CharacterController.IsCrouching = isCrouching
-		-- Handle crouch input with slide prioritization logic
 		self.CharacterController:HandleCrouchWithSlidePriority(isCrouching)
+	end)
+
+	self.CharacterController.InputManager:ConnectToInput("Slide", function(isSliding)
+		self.CharacterController:HandleSlideInput(isSliding)
 	end)
 
 	-- Connect camera mode toggle

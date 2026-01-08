@@ -206,45 +206,6 @@ function SlidingPhysics:ApplySlideVelocity(deltaTime)
 	-- Get current Y velocity to preserve gravity/jumping
 	local currentVelocity = self.SlidingSystem.PrimaryPart.AssemblyLinearVelocity
 
-	-- WALL COLLISION CHECK: Detect walls in slide direction and deflect
-	local horizontalSlideDir = Vector3.new(slideVelocityVector.X, 0, slideVelocityVector.Z)
-	if horizontalSlideDir.Magnitude > 0.1 then
-		horizontalSlideDir = horizontalSlideDir.Unit
-		local wallRayOrigin = self.SlidingSystem.PrimaryPart.Position
-		local wallRayDirection = horizontalSlideDir * (Config.Gameplay.Sliding.WallDetection.RayDistance or 2.2)
-		local wallResult = workspace:Raycast(wallRayOrigin, wallRayDirection, self.SlidingSystem.RaycastParams)
-		
-		if wallResult then
-			local wallNormal = wallResult.Normal
-			local worldUp = Vector3.new(0, 1, 0)
-			local wallAngle = math.deg(math.acos(math.clamp(math.abs(wallNormal:Dot(worldUp)), 0, 1)))
-			
-			-- Only treat as wall if steep enough (not a slope)
-			local minWallAngle = Config.Gameplay.Sliding.WallDetection.MinWallAngle or 60
-			if wallAngle >= minWallAngle then
-				-- Deflect slide direction along wall (project out the wall-facing component)
-				local horizontalNormal = Vector3.new(wallNormal.X, 0, wallNormal.Z)
-				if horizontalNormal.Magnitude > 0.01 then
-					horizontalNormal = horizontalNormal.Unit
-					
-					-- Remove the wall-facing component from slide direction
-					local slideDir3D = Vector3.new(self.SlidingSystem.SlideDirection.X, 0, self.SlidingSystem.SlideDirection.Z)
-					local deflectedDir = slideDir3D - (slideDir3D:Dot(horizontalNormal)) * horizontalNormal
-					
-					if deflectedDir.Magnitude > 0.1 then
-						deflectedDir = deflectedDir.Unit
-						self.SlidingSystem.SlideDirection = deflectedDir
-						slideVelocityVector = deflectedDir * self.SlidingSystem.SlideVelocity
-					else
-						-- Sliding directly into wall - stop horizontal movement
-						slideVelocityVector = Vector3.new(0, 0, 0)
-						self.SlidingSystem.SlideVelocity = self.SlidingSystem.SlideVelocity * 0.5
-					end
-				end
-			end
-		end
-	end
-
 	-- SIMPLIFIED SURFACE STICKINESS: Always stick to ground when detected
 	local yVelocity = currentVelocity.Y
 	local primaryPart = self.SlidingSystem.PrimaryPart
@@ -290,18 +251,27 @@ function SlidingPhysics:ApplySlideVelocity(deltaTime)
 		
 		local distanceToGround = (primaryPart.Position - bestHit.Position).Magnitude
 		
-		-- STRONG DOWNWARD FORCE to stick to surface
-		-- Stronger pull when further from ground
-		local stickStrength = 200 -- Base stick force
-		local distanceMultiplier = math.clamp(distanceToGround / 3, 0.5, 2.0)
-		local stickForce = stickStrength * distanceMultiplier
-		
-		-- Apply stick force (pull toward ground)
-		yVelocity = -stickForce
-		
-		-- If already moving downward faster, keep that
-		if currentVelocity.Y < yVelocity then
-			yVelocity = currentVelocity.Y
+		-- VELOCITY-SCALED SURFACE STICKINESS
+		-- Higher velocity = stronger stickiness (prevents floating at speed)
+		-- Lower velocity = gentler stickiness (prevents ground pushing on slow slides)
+		local slideSpeed = self.SlidingSystem.SlideVelocity or 0
+		if slideSpeed > 5 then
+			-- IMMEDIATE STICKINESS for standstill slides on ramps
+			local speedFactor = math.clamp((slideSpeed - 5) / 45, 0, 1)
+			local baseStrength = 220 -- High base for standstill slides on ramps
+			local maxStrength = 300 -- Max for fast slides
+			local stickStrength = baseStrength + (maxStrength - baseStrength) * speedFactor
+			
+			local distanceMultiplier = math.clamp(distanceToGround / 3, 0.5, 2.0)
+			local stickForce = stickStrength * distanceMultiplier
+			
+			-- Apply stick force (pull toward ground)
+			yVelocity = -stickForce
+			
+			-- If already moving downward faster, keep that
+			if currentVelocity.Y < yVelocity then
+				yVelocity = currentVelocity.Y
+			end
 		end
 	end
 	
