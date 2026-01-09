@@ -8,6 +8,23 @@ MovementStateManager.States = {
 	Sliding = "Sliding",
 }
 
+local FOVController = nil
+local function GetFOVController()
+	if FOVController then
+		return FOVController
+	end
+	local success, controller = pcall(function()
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		local Locations = require(ReplicatedStorage:WaitForChild("Modules").Locations)
+		return require(Locations.Modules.Systems.Core.FOVController)
+	end)
+	if success then
+		FOVController = controller
+		return controller
+	end
+	return nil
+end
+
 MovementStateManager.CurrentState = MovementStateManager.States.Walking
 MovementStateManager.PreviousState = nil
 MovementStateManager.StateChangeCallbacks = {}
@@ -131,6 +148,16 @@ function MovementStateManager:TransitionTo(newState, data)
 
 	-- Automatically handle visual crouch based on state
 	self:UpdateVisualCrouchForState(self.CurrentState)
+
+	-- Handle sprint FOV effect
+	local fovController = GetFOVController()
+	if fovController then
+		if newState == self.States.Sprinting then
+			fovController:AddEffect("Sprint")
+		elseif self.PreviousState == self.States.Sprinting then
+			fovController:RemoveEffect("Sprint")
+		end
+	end
 
 	-- Fire callbacks
 	self:FireStateChangeCallbacks(self.PreviousState, self.CurrentState, data)

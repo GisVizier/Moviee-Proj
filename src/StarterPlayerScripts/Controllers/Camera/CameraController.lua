@@ -13,6 +13,9 @@ local MathUtils = require(Locations.Modules.Utils.MathUtils)
 local Config = require(Locations.Modules.Config)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
 local MouseLockManager = require(Locations.Modules.Systems.Core.MouseLockManager)
+local FOVController = require(Locations.Modules.Systems.Core.FOVController)
+
+local ScreenShakeController = nil
 
 -- Constants
 local Camera = workspace.CurrentCamera
@@ -61,6 +64,16 @@ function CameraController:Init()
 	-- Initialize MouseLockManager and lock the mouse
 	MouseLockManager:Init()
 	MouseLockManager:ForceLock()
+
+	-- Initialize FOV Controller
+	FOVController:Init()
+
+	-- Initialize Screen Shake Controller (lazy load to avoid circular deps)
+	local screenShakeModule = Locations.Client.Controllers.ScreenShakeController
+	if screenShakeModule then
+		ScreenShakeController = require(screenShakeModule)
+		ScreenShakeController:Init()
+	end
 
 	self:SetupInput()
 	self:StartCameraLoop()
@@ -539,6 +552,20 @@ function CameraController:UpdateFirstPersonCamera()
 
 		-- Apply offset in character's local space (so it moves with character facing)
 		local offsetPosition = characterRotation * CFrame.new(cameraOffset)
+
+		-- Apply screen shake offset if active
+		if ScreenShakeController then
+			local shakeOffset = ScreenShakeController:GetOffset()
+			local shakeRotation = ScreenShakeController:GetRotation()
+			if shakeOffset.Magnitude > 0.001 then
+				offsetPosition = offsetPosition * CFrame.new(shakeOffset)
+				offsetPosition = offsetPosition * CFrame.Angles(
+					math.rad(shakeRotation.X),
+					math.rad(shakeRotation.Y),
+					math.rad(shakeRotation.Z)
+				)
+			end
+		end
 
 		-- Camera looks around from this offset position (apply vertical rotation)
 		Camera.CFrame = offsetPosition * CFrame.Angles(math.rad(self.AngleX), 0, 0)

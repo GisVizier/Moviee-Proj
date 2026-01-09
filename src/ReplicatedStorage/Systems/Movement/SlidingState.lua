@@ -12,6 +12,7 @@ local MovementUtils = require(Locations.Modules.Systems.Movement.MovementUtils)
 local SoundManager = require(Locations.Modules.Systems.Core.SoundManager)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
 local TestMode = require(ReplicatedStorage.TestMode)
+local VFXController = require(Locations.Modules.Systems.Core.VFXController)
 
 -- Reference to main SlidingSystem (will be set by SlidingSystem:Init)
 SlidingState.SlidingSystem = nil
@@ -315,6 +316,9 @@ function SlidingState:ExecuteJumpCancel(slideDirection, characterController)
 
 	-- Apply the velocity
 	self.SlidingSystem.PrimaryPart.AssemblyLinearVelocity = finalVelocity
+
+	-- TRIGGER SLIDE CANCEL VFX at player position
+	VFXController:PlayVFXReplicated("SlideCancel", self.SlidingSystem.PrimaryPart.Position)
 
 	-- Trigger jump cancel animation
 	local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)

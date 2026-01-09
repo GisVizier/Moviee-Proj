@@ -131,9 +131,11 @@ function ArmReplicator:StartSending()
 		end
 		self.LastUpdateTime = currentTime
 
-		-- Only send if we have a weapon equipped
-		local weaponController = ServiceRegistry:GetController("WeaponController")
-		if not weaponController or not weaponController.CurrentWeapon then
+		-- Only send if we have a weapon equipped (cache lookup to avoid spam)
+		if self.WeaponController == nil then
+			self.WeaponController = ServiceRegistry:GetController("WeaponController") or false
+		end
+		if not self.WeaponController or not self.WeaponController.CurrentWeapon then
 			return
 		end
 

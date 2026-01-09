@@ -418,11 +418,16 @@ function MovementUtils:CheckWallStop(primaryPart, raycastParams, moveDirection)
 		horizontalNormal = horizontalNormal.Unit
 		local movingTowardWall = moveDirectionUnit:Dot(horizontalNormal) < -0.3 -- More than 30% toward wall
 		if not movingTowardWall then
-			return false -- Moving parallel or away from wall
+			return false, nil -- Moving parallel or away from wall
 		end
 	end
 
-	return true -- Wall detected in movement direction, trying to move into it
+	return true, wallNormal -- Wall detected in movement direction, trying to move into it
+end
+
+-- Explicit version that returns wall normal (for anti-stuck logic)
+function MovementUtils:CheckWallStopWithNormal(primaryPart, raycastParams, moveDirection)
+	return self:CheckWallStop(primaryPart, raycastParams, moveDirection)
 end
 
 -- STICKY GROUND: Apply downward force to keep player attached to surfaces when moving

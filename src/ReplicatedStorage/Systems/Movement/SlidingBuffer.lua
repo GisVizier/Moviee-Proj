@@ -111,6 +111,10 @@ function SlidingBuffer:StartSlideBuffer(movementDirection, fromJumpCancel)
 	self.SlidingSystem.AirborneStartY = self.SlidingSystem.PrimaryPart.Position.Y
 	self.SlidingSystem.AirbornePeakY = self.SlidingSystem.PrimaryPart.Position.Y
 
+	-- START THE SLIDE UPDATE LOOP: This is critical for progressive downforce to run during buffer
+	-- Without this, UpdateSlide() never runs and the player just falls with normal gravity
+	self.SlidingSystem:StartSlideUpdate()
+
 	return true
 end
 
@@ -175,6 +179,12 @@ function SlidingBuffer:CancelSlideBuffer(reason)
 	self.SlidingSystem.AirbornePeakY = 0
 	self.SlidingSystem.WallDetectionActive = false
 	self.SlidingSystem.WasAirborneLastFrame = false
+
+	-- STOP the slide update loop that was started with the buffer
+	if self.SlidingSystem.SlideUpdateConnection then
+		self.SlidingSystem.SlideUpdateConnection:Disconnect()
+		self.SlidingSystem.SlideUpdateConnection = nil
+	end
 
 	return true, "Slide buffer canceled"
 end

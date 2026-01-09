@@ -19,7 +19,7 @@ GameplayConfig.Character = {
 	-- Basic movement speeds
 	SprintSpeed = 26,  -- Sprint speed
 	WalkSpeed = 20,    -- Base walk speed
-	JumpPower = 50,    -- Jump power
+	JumpPower = 35,    -- Jump power
 
 	-- Sprint settings
 	AutoSprint = false, -- Auto sprinting disabled
@@ -30,9 +30,9 @@ GameplayConfig.Character = {
 	-- Wall jump settings (Rivals-style: quick tap, instant response, limited charges)
 	WallJump = {
 		Enabled = true,             -- Enable/disable wall jumping
-		VerticalBoost = 45,         -- RIVALS: Strong upward boost for chaining
+		VerticalBoost = 37.74,         -- RIVALS: Strong upward boost for chaining
 		HorizontalBoost = 25,       -- RIVALS: Camera direction boost (reduced)
-		WallPushForce = 50,         -- INCREASED: Strong push away from wall
+		WallPushForce = 35,         -- INCREASED: Strong push away from wall
 		AnglePushMultiplier = 1.5,  -- NEW: Controls reflection angle (higher = more angle-based push)
 
 		WallDetectionDistance = 3.0, -- RIVALS: Quick detection (3 studs = instant response)
@@ -41,7 +41,7 @@ GameplayConfig.Character = {
 		RequireSprinting = false,    -- RIVALS: No sprint requirement (quick tap)
 		ExcludeDuringSlide = true,   -- Prevent wall jump while sliding
 		MaxCharges = 3,              -- INCREASED: 3 charges for more wall jump chains
-		CooldownBetweenJumps = 0.15, -- RIVALS: Brief cooldown to prevent spam (0.15s)
+		CooldownBetweenJumps = 0.3, -- RIVALS: Brief cooldown to prevent spam (0.15s)
 	},
 
 	Jump = {
@@ -65,19 +65,19 @@ GameplayConfig.Character = {
 	AirControlMultiplier = 0.18,  -- VERY REDUCED: Much harder to switch directions airborne
 	
 	AirResistance = 25.12,         -- SIGNIFICANTLY INCREASED: Very hard to change direction in air
-	AirborneSlideDownforce = 100, -- Down force when sliding in air
+	AirborneSlideDownforce = 600, -- VERY STRONG: Rivals-style heavy pull-down when airborne sliding
 
-	-- Fall speed control (ENABLED for faster falling - reduced floatiness)
+	-- Fall speed control (GENTLE falling - gradual descent)
 	FallSpeed = {
-		Enabled = true,           -- ENABLED for faster falling
-		MaxFallSpeed = 220,       -- FASTER: Higher terminal velocity
-		DragMultiplier = 0.1,     -- Less drag near terminal velocity
-		AscentDrag = 0.02,        -- Light drag during ascent
-		FallAcceleration = 120,   -- MUCH FASTER: Strong downward acceleration
-		AscentGravityReduction = 0.35, -- 35% gravity reduction during ascent
+		Enabled = true,           -- ENABLED for controlled falling
+		MaxFallSpeed = 150,       -- REDUCED: Lower terminal velocity for softer landing
+		DragMultiplier = 0.15,    -- More drag near terminal velocity
+		AscentDrag = 0.01,        -- Very light drag during ascent
+		FallAcceleration = 40,    -- GENTLE: Soft downward acceleration (was 120)
+		AscentGravityReduction = 0.50, -- 50% gravity reduction during ascent (more floaty rise)
 
-		HangTimeThreshold = 2,    -- REDUCED: Even less hang time at peak
-		HangTimeDrag = 0.02,      -- REDUCED: Less hang at peak
+		HangTimeThreshold = 8,    -- INCREASED: More hang time at peak
+		HangTimeDrag = 0.05,      -- More hang at peak
 	},
 
 	-- Fall dampening (DISABLED - use standard gravity)
@@ -92,19 +92,19 @@ GameplayConfig.Character = {
 	GravityDamping = {
 		Enabled = true,
 		DampingFactor = 0.60,        -- Counteract 60% of gravity when FALLING (very bouncy)
-		MaxFallSpeed = 35,           -- Slow max fall speed for easy aiming
+		MaxFallSpeed = 200,          -- HIGH: Allow fast falling during airborne slides
 		ApplyOnlyWhenFalling = true,
 	},
 
 	-- Float Decay (longer in air = faster fall, VELOCITY-BASED threshold)
 	FloatDecay = {
 		Enabled = true,
-		FloatDuration = 0.6,         -- Base seconds of full float before decay starts
-		DecayRate = 0.15,            -- How fast damping decreases per second after threshold
-		MinDampingFactor = 0.10,     -- Minimum damping (90% gravity) after full decay
-		MomentumFactor = 0.015,      -- How much horizontal speed affects decay
-		VelocityThreshold = 0.5,     -- Minimum float multiplier (at max speed)
-		ThresholdShrinkRate = 0.005, -- MODERATE: How much velocity reduces threshold (per stud/s)
+		FloatDuration = 0.8,         -- INCREASED: More float time before decay
+		DecayRate = 0.08,            -- REDUCED: Slower gravity ramp-up (was 0.15)
+		MinDampingFactor = 0.20,     -- Higher minimum = softer max fall (was 0.10)
+		MomentumFactor = 0.010,      -- REDUCED: Less momentum impact
+		VelocityThreshold = 0.6,     -- Higher minimum float
+		ThresholdShrinkRate = 0.003, -- REDUCED: Speed affects float less
 	},
 
 	-- Landing Momentum Preservation (Rivals-style bouncy landings)
@@ -365,6 +365,10 @@ GameplayConfig.Sliding = {
 		BackwardEndAngle = 240,
 	},
 
+	-- Airborne Float Phase (brief hang time before heavy pull-down)
+	FloatDuration = 0.7,             -- Seconds of floating before heavy gravity kicks in
+	FloatGravityMultiplier = 0.3,    -- Gravity multiplier during float phase (0.3 = 30% gravity)
+
 	-- Landing boost modifiers (DISABLED)
 	LandingBoost = {
 		Enabled = false,         -- DISABLED: Remove landing boost
@@ -384,29 +388,58 @@ GameplayConfig.Sliding = {
 	SlideBuffer = {}, -- Stores buffered slide input state
 
 	-- Jump cancel system (Slide Jump - refined for cooler momentum-based feel)
-    JumpCancel = {
-        Enabled = true,
-        JumpHeight = 50.75,           -- REDUCED: Lower jump for cooler horizontal focus
-        MinHorizontalPower = 18,   -- INCREASED: More horizontal momentum
-        MaxHorizontalPower = 32,   -- INCREASED: Higher cap for speed
+	JumpCancel = {
+		Enabled = true,
+		JumpHeight = 40.75,           -- REDUCED: Lower jump for cooler horizontal focus
+		MinHorizontalPower = 18,   -- INCREASED: More horizontal momentum
+		MaxHorizontalPower = 32,   -- INCREASED: Higher cap for speed
 
-        VelocityScaling = 0.6,    -- INCREASED: Better momentum transfer
-        MomentumPreservation = 0.35, -- INCREASED: More slide momentum kept
-        CoyoteTime = 0.1,
+		VelocityScaling = 0.6,    -- INCREASED: Better momentum transfer
+		MomentumPreservation = 0.35, -- INCREASED: More slide momentum kept
+		CoyoteTime = 0.1,
 
-        -- Boost while jumping uphill
-        UphillBoost = {
-            Enabled = true,
-            SlopeThreshold = 0.25,
-            MinVerticalBoost = 50,   -- REDUCED: Lower uphill jumps too
-            MaxVerticalBoost = 70,   -- REDUCED: Cap uphill boost
-            MaxSlopeAngle = 50,
-            ScalingExponent = 1.2,
-            HorizontalVelocityScale = 0.35,  -- INCREASED: More forward momentum
-            MinHorizontalVelocity = 8,       -- INCREASED: Higher minimum
-            MinUphillAlignment = -0.4,
-        },
-    },
+		-- Boost while jumping uphill
+		UphillBoost = {
+			Enabled = true,
+			SlopeThreshold = 0.25,
+			MinVerticalBoost = 50,   -- REDUCED: Lower uphill jumps too
+			MaxVerticalBoost = 70,   -- REDUCED: Cap uphill boost
+			MaxSlopeAngle = 50,
+			ScalingExponent = 1.2,
+			HorizontalVelocityScale = 0.35,  -- INCREASED: More forward momentum
+			MinHorizontalVelocity = 8,       -- INCREASED: Higher minimum
+			MinUphillAlignment = -0.4,
+		},
+	},
+}
+
+-- ============================================================================
+-- VFX EFFECTS
+-- ============================================================================
+GameplayConfig.VFX = {
+	WallJump = {
+		Enabled = true,
+		Lifetime = 0.5,
+	},
+	Land = {
+		Enabled = true,
+		Lifetime = 0.3,
+		MinFallVelocity = 60,
+	},
+	Slide = {
+		Enabled = true,
+		Lifetime = 0.4,
+		RotationOffset = 180,
+	},
+	SlideCancel = {
+		Enabled = true,
+		Lifetime = 0.3,
+	},
+	SpeedFX = {
+		Enabled = true,
+		Threshold = 80,
+		FallThreshold = 70,
+	},
 }
 
 return GameplayConfig

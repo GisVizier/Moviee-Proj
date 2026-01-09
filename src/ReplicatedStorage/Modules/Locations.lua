@@ -129,6 +129,7 @@ if isClient then
 			InputManager = findController("InputManager"),
 			AnimationController = findController("AnimationController"),
 			InteractableController = findController("InteractableController"),
+			ScreenShakeController = findController("ScreenShakeController"),
 		}
 	else
 		Locations.Client.Controllers = {}
@@ -220,6 +221,8 @@ Locations.Modules = {
 			SoundManager = coreSystemsFolder.SoundManager,
 			MouseLockManager = coreSystemsFolder.MouseLockManager,
 			UserSettings = coreSystemsFolder.UserSettings,
+			FOVController = coreSystemsFolder.FOVController,
+			VFXController = coreSystemsFolder.VFXController,
 		} or {},
 		Round = (function()
 			local roundSystemsFolder = systemsFolder and safeWaitForChild(systemsFolder, "Round", 3)

@@ -179,6 +179,42 @@ ControlsConfig.Camera = {
 	EnableCrouchTransitionSmoothing = true, -- Set to false for instant positioning
 	CrouchTransitionSpeed = 12, -- Speed of crouch transition when smoothing is enabled
 
+	-- FOV Effects (all FOV changes go through FOVController)
+	FOVEffects = {
+		Enabled = true,           -- Master toggle for all FOV effects
+		SlideFOV = 5,             -- FOV increase during slide
+		SprintFOV = 3,            -- FOV increase during sprint
+		LerpAlpha = 0.06,         -- SLOWER lerp for longer zoom effect
+		
+		-- Velocity-based FOV (continuous based on 3D movement speed including falling)
+		VelocityFOV = {
+			Enabled = true,
+			MinSpeed = 18,        -- Higher threshold - minimal FOV change at walk speed
+			MaxSpeed = 100,       -- Higher to account for falling velocity
+			MinFOVBoost = 0,      -- FOV boost at min speed
+			MaxFOVBoost = 30,     -- VERY obvious max FOV boost for fast falls/runs
+		},
+		
+		-- Legacy momentum config (now uses VelocityFOV instead)
+		MomentumFOV = {
+			Enabled = false,      -- Disabled - use VelocityFOV instead
+			MaxFOVBoost = 8,
+			SpeedThreshold = 20,
+			MaxSpeed = 60,
+		},
+		TweenTime = 0.15,         -- Fallback for legacy systems
+	},
+
+	-- Screen Shake
+	ScreenShake = {
+		Enabled = true,           -- Master toggle for screen shake
+		WallJump = {
+			Intensity = 0.3,      -- Shake intensity (camera offset in studs)
+			Duration = 0.2,       -- Shake duration in seconds
+			Frequency = 15,       -- Shake frequency (oscillations/sec)
+		},
+	},
+
 	-- Body transparency settings
 	BodyPartTransparency = 0.6, -- Transparency for arms/legs in first person (0 = opaque, 1 = invisible)
 }

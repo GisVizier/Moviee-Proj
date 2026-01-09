@@ -15,6 +15,7 @@ local WallDetectionUtils = require(Locations.Modules.Utils.WallDetectionUtils)
 local LogService = require(Locations.Modules.Systems.Core.LogService)
 local TestMode = require(ReplicatedStorage.TestMode)
 local MovementStateManager = require(Locations.Modules.Systems.Movement.MovementStateManager)
+local VFXController = require(Locations.Modules.Systems.Core.VFXController)
 
 --[[
 	WallJumpUtils - Utility for wall jumping mechanics
@@ -31,6 +32,7 @@ local MovementStateManager = require(Locations.Modules.Systems.Movement.Movement
 WallJumpUtils.RemainingCharges = 3 -- Start with full charges (matches config: 3 charges)
 WallJumpUtils.HasResetThisLanding = true -- Track if charges were already reset this landing
 WallJumpUtils.LastWallJumpTime = 0 -- Track last wall jump for cooldown
+WallJumpUtils.LastLandingTime = 0 -- Track when player last landed (for edge stick prevention)
 
 --[[
 	Attempts to perform a wall jump
@@ -79,6 +81,15 @@ function WallJumpUtils:AttemptWallJump(character, primaryPart, raycastParams, ca
 				Cooldown = cooldown,
 			})
 		end
+		return false, nil
+	end
+
+	-- EDGE STICK PREVENTION: Add grace period after landing before wall jumps can trigger
+	-- This prevents getting stuck on walls when landing near edges
+	local landingGracePeriod = 0.15 -- 150ms grace after landing
+	local timeSinceLanding = currentTime - self.LastLandingTime
+	if timeSinceLanding < landingGracePeriod then
+		print("[WALL_JUMP] Landing grace period - wait", string.format("%.2f", landingGracePeriod - timeSinceLanding), "seconds")
 		return false, nil
 	end
 
@@ -239,6 +250,20 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles, char
 
 	print("[WALL_JUMP] ✓ WALL JUMP EXECUTED! Charges remaining:", self.RemainingCharges, "NewVelocity:", newVelocity, "Wall:", wallData.Part.Name)
 
+	-- TRIGGER SCREEN SHAKE for wall jump impact feel
+	local screenShakeModule = Locations.Client and Locations.Client.Controllers and Locations.Client.Controllers.ScreenShakeController
+	if screenShakeModule then
+		local success, screenShake = pcall(function()
+			return require(screenShakeModule)
+		end)
+		if success and screenShake and screenShake.ShakeWallJump then
+			screenShake:ShakeWallJump()
+		end
+	end
+
+	-- TRIGGER WALL JUMP VFX at wall contact point
+	VFXController:PlayVFXReplicated("WallJump", wallData.Position)
+
 	-- Trigger wall boost animation (directional based on wall jump direction)
 	local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
 	local animationController = ServiceRegistry:GetController("AnimationController")
@@ -261,29 +286,24 @@ function WallJumpUtils:ExecuteWallJump(primaryPart, wallData, cameraAngles, char
 		local cameraDirXZ = Vector3.new(cameraDirection.X, 0, cameraDirection.Z)
 		local wallNormalXZ = Vector3.new(wallNormal.X, 0, wallNormal.Z)
 
+		local animationName
+		
 		if cameraDirXZ.Magnitude < 0.01 or wallNormalXZ.Magnitude < 0.01 then
-			animationController:PlayAirborneAnimation("WallBoostForward")
+			-- Can't determine direction - pick random left or right
+			animationName = math.random() > 0.5 and "WallBoostRight" or "WallBoostLeft"
 		else
 			cameraDirXZ = cameraDirXZ.Unit
 			wallNormalXZ = wallNormalXZ.Unit
 
-			local dotProduct = cameraDirXZ:Dot(wallNormalXZ)
-			local absDot = math.abs(dotProduct)
-			local FORWARD_THRESHOLD = 0.94
-
-			local animationName
-			if absDot >= FORWARD_THRESHOLD then
-				animationName = "WallBoostForward"
+			local crossProduct = cameraDirXZ:Cross(wallNormalXZ)
+			if crossProduct.Y > 0 then
+				animationName = "WallBoostRight"
 			else
-				local crossProduct = cameraDirXZ:Cross(wallNormalXZ)
-				if crossProduct.Y > 0 then
-					animationName = "WallBoostRight"
-				else
-					animationName = "WallBoostLeft"
-				end
+				animationName = "WallBoostLeft"
 			end
-			animationController:PlayAirborneAnimation(animationName)
 		end
+		
+		animationController:PlayAirborneAnimation(animationName)
 	end
 
 	if TestMode.Logging.LogSlidingSystem then
@@ -411,6 +431,7 @@ function WallJumpUtils:ResetCharges()
 	local config = Config.Gameplay.Character.WallJump
 	self.RemainingCharges = config.MaxCharges
 	self.HasResetThisLanding = true
+	self.LastLandingTime = tick() -- Track landing time for edge stick prevention
 	print("[WALL_JUMP] Charges reset - player landed. Full charges:", self.RemainingCharges)
 end
 

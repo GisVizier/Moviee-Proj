@@ -19,6 +19,8 @@ local SlidingBuffer = require(Locations.Modules.Systems.Movement.SlidingBuffer)
 local SlidingPhysics = require(Locations.Modules.Systems.Movement.SlidingPhysics)
 local SlidingState = require(Locations.Modules.Systems.Movement.SlidingState)
 local RigRotationUtils = require(Locations.Modules.Systems.Character.RigRotationUtils)
+local FOVController = require(Locations.Modules.Systems.Core.FOVController)
+local VFXController = require(Locations.Modules.Systems.Core.VFXController)
 
 -- State variables (managed by MovementStateManager, these are for internal physics only)
 SlidingSystem.IsSliding = false
@@ -399,6 +401,15 @@ function SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
 	-- STANDSTILL SLIDE FIX: Apply immediate velocity if starting without momentum
 	-- Use BodyVelocity for network-friendly application (works in Team Test)
 	if currentHorizontalVelocity.Magnitude < 5 then
+		-- WALL CHECK: Don't apply slide velocity if sliding directly into a wall
+		local isHittingWall = MovementUtils:CheckWallStop(self.PrimaryPart, self.RaycastParams, slideDirection)
+		if isHittingWall then
+			-- Cancel slide - don't push into wall
+			self:StopSlide(false, true)
+			LogService:Debug("SLIDING", "Slide cancelled - sliding into wall from standstill")
+			return false
+		end
+		
 		local immediateVelocity = slideDirection * self.SlideVelocity
 		
 		-- Create temporary BodyVelocity to ensure velocity is applied across network
@@ -450,6 +461,12 @@ function SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
 
 	-- CREATE SLIDE TRAIL EFFECT
 	self:CreateSlideTrail()
+
+	-- START SLIDE VFX (continuous - follows player during slide)
+	VFXController:StartContinuousVFX("Slide", self.PrimaryPart)
+
+	-- TRIGGER SLIDE FOV EFFECT
+	FOVController:AddEffect("Slide")
 
 	-- Clear buffered state and set cooldown skip flag
 	if wasBuffered then
@@ -536,6 +553,12 @@ function SlidingSystem:StopSlide(transitionToCrouch, _removeVisualCrouchImmediat
 	-- REMOVE SLIDE TRAIL EFFECT
 	self:RemoveSlideTrail()
 
+	-- STOP SLIDE VFX
+	VFXController:StopContinuousVFX("Slide")
+
+	-- REMOVE SLIDE FOV EFFECT
+	FOVController:RemoveEffect("Slide")
+
 	-- Restore default responsiveness after slide ends
 	if self.AlignOrientation then
 		self.AlignOrientation.Responsiveness = Config.Controls.Camera.Smoothness or 25
@@ -597,6 +620,30 @@ function SlidingSystem:UpdateSlide(deltaTime)
 		if self.IsAirborne and self.PrimaryPart then
 			self.AirbornePeakY = math.max(self.AirbornePeakY, self.PrimaryPart.Position.Y)
 		end
+		
+		-- RIVALS-STYLE AIRBORNE BUFFER: Floating phase then heavy pull-down
+		if self.PrimaryPart and not self:CheckGroundedForSliding() then
+			local airborneTime = tick() - self.AirborneStartTime
+			local baseDownforce = Config.Gameplay.Character.AirborneSlideDownforce or 600
+			local floatDuration = Config.Gameplay.Sliding.FloatDuration or 0.7
+			local effectiveDownforce
+			
+			if airborneTime < floatDuration then
+				-- FLOATING PHASE: Light gravity for hang time feel
+				local floatMultiplier = Config.Gameplay.Sliding.FloatGravityMultiplier or 0.3
+				effectiveDownforce = baseDownforce * floatMultiplier
+			else
+				-- HEAVY PHASE: After float duration, slam down hard
+				local timeAfterFloat = airborneTime - floatDuration
+				local progressiveMultiplier = 2 + (timeAfterFloat * 8) -- Starts at 2x, ramps up 8x per second
+				effectiveDownforce = baseDownforce * math.min(progressiveMultiplier, 10) -- Cap at 10x
+			end
+			
+			local currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+			local newYVelocity = currentVelocity.Y - (effectiveDownforce * deltaTime)
+			self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(currentVelocity.X, newYVelocity, currentVelocity.Z)
+		end
+		
 		return
 	end
 
@@ -609,6 +656,11 @@ function SlidingSystem:UpdateSlide(deltaTime)
 
 	-- Use sliding config
 	local slideConfig = Config.Gameplay.Sliding
+
+	-- UPDATE SLIDE VFX position and orientation to follow player
+	if self.PrimaryPart and VFXController:IsContinuousVFXActive("Slide") then
+		VFXController:UpdateContinuousVFXOrientation("Slide", self.SlideDirection and self.SlideDirection * 10 or self.PrimaryPart.CFrame.LookVector * 10, self.PrimaryPart)
+	end
 
 	-- Use deltaTime directly for consistent physics across all framerates
 	local cappedDeltaTime = deltaTime
@@ -678,27 +730,34 @@ function SlidingSystem:UpdateSlide(deltaTime)
 		self:UpdateSlideDirection()
 
 		-- Apply air resistance to slide velocity while airborne (proportional to current velocity)
+		-- NOTE: Use slide-specific air drag, NOT Config.Gameplay.Character.AirResistance
+		-- AirResistance is VERY HIGH (25+) to prevent direction changes - it would destroy slide velocity instantly
 		if self.SlideVelocity > 0 then
-			local airResistance = Config.Gameplay.Character.AirResistance
-			self.SlideVelocity = self.SlideVelocity * (1 - airResistance * cappedDeltaTime)
+			local slideAirDrag = 0.12 -- Gentle slide-specific air drag (much lower than character AirResistance)
+			self.SlideVelocity = self.SlideVelocity * (1 - slideAirDrag * cappedDeltaTime)
 		end
 
-		-- SLIDE TIMEOUT: Force player down if airborne too long during slide
-		local slideTimeoutConfig = Config.Gameplay.SlideTimeout
-		local downforce = Config.Gameplay.Character.AirborneSlideDownforce or 50
+		-- RIVALS-STYLE AIRBORNE SLIDE: Floating phase then heavy pull-down
+		local airborneTime = tick() - self.AirborneStartTime
+		local baseDownforce = Config.Gameplay.Character.AirborneSlideDownforce or 600
+		local floatDuration = Config.Gameplay.Sliding.FloatDuration or 0.7
 		local currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+		local effectiveDownforce
+		
+		if airborneTime < floatDuration then
+			-- FLOATING PHASE: Light gravity for hang time feel
+			local floatMultiplier = Config.Gameplay.Sliding.FloatGravityMultiplier or 0.3
+			effectiveDownforce = baseDownforce * floatMultiplier
+		else
+			-- HEAVY PHASE: After float duration, slam down hard
+			local timeAfterFloat = airborneTime - floatDuration
+			local progressiveMultiplier = 2 + (timeAfterFloat * 8) -- Starts at 2x, ramps up 8x per second
+			effectiveDownforce = baseDownforce * math.min(progressiveMultiplier, 10) -- Cap at 10x
+		end
 
-		if slideTimeoutConfig and slideTimeoutConfig.Enabled then
-			local airborneTime = tick() - self.AirborneStartTime
-			
-			-- Check airborne threshold
-			if airborneTime > slideTimeoutConfig.AirborneThreshold then
-				-- Apply strong downward force to get player to ground
-				downforce = math.abs(slideTimeoutConfig.DownForce) -- Ensure positive value for subtraction
-			end
-			
-			-- MOVEMENT CHECK: Cancel slide if not moving horizontally
-			-- Run check at configured interval
+		-- MOVEMENT CHECK: Cancel slide if not moving horizontally (only after float phase ends)
+		local slideTimeoutConfig = Config.Gameplay.Sliding.SlideTimeout
+		if slideTimeoutConfig and slideTimeoutConfig.Enabled and airborneTime > floatDuration then
 			if not self.LastDistanceCheckTime or (tick() - self.LastDistanceCheckTime) > slideTimeoutConfig.DistanceCheckInterval then
 				self.LastDistanceCheckTime = tick()
 				
@@ -717,7 +776,7 @@ function SlidingSystem:UpdateSlide(deltaTime)
 		end
 
 		-- Apply downward force
-		local newYVelocity = currentVelocity.Y - (downforce * cappedDeltaTime)
+		local newYVelocity = currentVelocity.Y - (effectiveDownforce * cappedDeltaTime)
 
 		-- Preserve horizontal velocity, only modify vertical
 		self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(currentVelocity.X, newYVelocity, currentVelocity.Z)

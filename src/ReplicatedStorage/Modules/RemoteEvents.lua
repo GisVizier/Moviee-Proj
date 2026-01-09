@@ -105,6 +105,12 @@ local EVENT_DEFINITIONS = {
 	{ name = "SwitchWeapon", description = "Client requests to switch weapon slot" },
 	{ name = "WeaponSwitched", description = "Server confirms weapon switch to client" },
 	{ name = "UpdateLoadoutSlot", description = "Client requests to change weapon in a slot" },
+
+	-- VFX system events
+	{ name = "PlayVFXRequest", description = "Client requests VFX replication to other players" },
+	{ name = "PlayVFX", description = "Server broadcasts VFX to other clients" },
+	{ name = "StopVFXRequest", description = "Client requests VFX stop replication" },
+	{ name = "StopVFX", description = "Server broadcasts VFX stop to other clients" },
 }
 
 function RemoteEvents:Init()

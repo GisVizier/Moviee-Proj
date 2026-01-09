@@ -27,6 +27,8 @@ local TestMode = require(Locations.Modules.TestMode)
 local RemoteEvents = require(Locations.Modules.RemoteEvents)
 local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
 local MovementInputProcessor = require(script.Parent.Parent.Input.MovementInputProcessor)
+local FOVController = require(Locations.Modules.Systems.Core.FOVController)
+local VFXController = require(Locations.Modules.Systems.Core.VFXController)
 
 -- Performance optimizations
 local math_rad = math.rad
@@ -204,7 +206,8 @@ function CharacterController:UpdateMovement(_deltaTime)
 	local wasMagnetized = self:ApplySlopeMagnet()
 
 	-- Priority 3: Floaty Fall (only if not grounded and not magnetized)
-	if not wasMagnetized then
+	-- SKIP when slide is buffered - slide system handles its own airborne physics
+	if not wasMagnetized and not SlidingSystem.IsSlideBuffered then
 		self:ApplyAirborneDownforce(_deltaTime)
 	end
 
@@ -280,6 +283,41 @@ function CharacterController:UpdateMovement(_deltaTime)
 	if self.MovementInputProcessor and self.MovementInputProcessor:ShouldProcessJump() then
 		self.MovementInputProcessor:ProcessJumpInput()
 	end
+
+	-- Update momentum FOV based on current velocity (vertical contributes for jumping/falling feel)
+	local fullVelocity = self.PrimaryPart and self.PrimaryPart.AssemblyLinearVelocity or Vector3.zero
+	local horizontalSpeed = Vector3.new(fullVelocity.X, 0, fullVelocity.Z).Magnitude
+	local verticalSpeed = math.abs(fullVelocity.Y) * 0.5 -- 50% vertical contribution for jumping/falling FOV
+	local effectiveSpeed = math.sqrt(horizontalSpeed * horizontalSpeed + verticalSpeed * verticalSpeed)
+	FOVController:UpdateMomentum(effectiveSpeed)
+
+	-- SPEED FX (continuous effect - triggers on fast horizontal movement OR falling, NOT during slide)
+	local speedFXConfig = Config.Gameplay.VFX and Config.Gameplay.VFX.SpeedFX
+	local isSliding = MovementStateManager:IsSliding()
+	
+	if speedFXConfig and speedFXConfig.Enabled and self.PrimaryPart and not isSliding then
+		local speedThreshold = speedFXConfig.Threshold or 80
+		local fallThreshold = speedFXConfig.FallThreshold or 70
+		local fallSpeed = math.abs(fullVelocity.Y)
+		
+		-- Trigger on fast horizontal movement OR fast falling (but not sliding)
+		local shouldShowSpeedFX = horizontalSpeed >= speedThreshold or fallSpeed >= fallThreshold
+		
+		if shouldShowSpeedFX then
+			if not VFXController:IsContinuousVFXActive("SpeedFX") then
+				VFXController:StartContinuousVFX("SpeedFX", self.PrimaryPart)
+			end
+			-- Update position AND orientation to follow velocity direction
+			VFXController:UpdateContinuousVFXOrientation("SpeedFX", fullVelocity, self.PrimaryPart)
+		else
+			if VFXController:IsContinuousVFXActive("SpeedFX") then
+				VFXController:StopContinuousVFX("SpeedFX")
+			end
+		end
+	elseif isSliding and VFXController:IsContinuousVFXActive("SpeedFX") then
+		-- Stop SpeedFX if sliding
+		VFXController:StopContinuousVFX("SpeedFX")
+	end
 end
 
 -- =============================================================================
@@ -329,10 +367,24 @@ function CharacterController:CheckGrounded()
 	-- LANDING DETECTION (for momentum preservation)
 	if not self.WasGrounded and self.IsGrounded then
 		self.JustLanded = true
-		self.LandingVelocity = self.PrimaryPart.AssemblyLinearVelocity
+		-- Use velocity from PREVIOUS frame (before ground stopped the fall)
+		self.LandingVelocity = self.LastFrameVelocity or self.PrimaryPart.AssemblyLinearVelocity
+		
+		-- TRIGGER LANDING VFX at feet position (only for significant landings)
+		local landConfig = Config.Gameplay.VFX and Config.Gameplay.VFX.Land
+		local minFallVelocity = landConfig and landConfig.MinFallVelocity or 60
+		local fallSpeed = math.abs(self.LandingVelocity.Y)
+		
+		if fallSpeed >= minFallVelocity then
+			local feetPosition = self.FeetPart and self.FeetPart.Position or self.PrimaryPart.Position
+			VFXController:PlayVFXReplicated("Land", feetPosition)
+		end
 	else
 		self.JustLanded = false
 	end
+	
+	-- Track velocity for next frame's landing detection
+	self.LastFrameVelocity = self.PrimaryPart.AssemblyLinearVelocity
 
 	if self.IsGrounded then
 		self.LastGroundedTime = tick()
@@ -391,21 +443,104 @@ function CharacterController:ApplyMovement()
 	end
 
 	local weightMultiplier = 1.0
-	local weaponController = ServiceRegistry:GetController("WeaponController")
-	if weaponController and weaponController.GetCurrentWeight then
-		weightMultiplier = weaponController:GetCurrentWeight()
+	-- Cache WeaponController lookup to avoid spamming "not found" every frame
+	if self.WeaponController == nil then
+		self.WeaponController = ServiceRegistry:GetController("WeaponController") or false
+	end
+	if self.WeaponController and self.WeaponController.GetCurrentWeight then
+		weightMultiplier = self.WeaponController:GetCurrentWeight()
 	end
 
 	-- WALL STOP: Check if trying to move into a wall (using input direction) and stop completely
-	local isHittingWall = MovementUtils:CheckWallStop(self.PrimaryPart, self.RaycastParams, moveVector)
+	-- SKIP if recently wall jumped (prevents WallStop from zeroing velocity right after wall jump)
+	local WallJumpUtils = require(Locations.Modules.Systems.Movement.WallJumpUtils)
+	local timeSinceWallJump = tick() - WallJumpUtils.LastWallJumpTime
+	local wallJumpImmunity = 0.5 -- 500ms immunity after wall jump (increased for safety)
+	
+	local isHittingWall = false
+	local wallNormal = nil
+	if timeSinceWallJump > wallJumpImmunity then
+		isHittingWall, wallNormal = MovementUtils:CheckWallStopWithNormal(self.PrimaryPart, self.RaycastParams, moveVector)
+	end
 	local finalMoveVector = moveVector
 	
 	if isHittingWall then
-		-- Stop horizontal movement completely when hitting wall
-		finalMoveVector = Vector3.new(0, 0, 0)
-		-- Also stop horizontal velocity immediately
-		self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(0, currentVelocity.Y, 0)
-		currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+		-- Only apply wall stop when GROUNDED - don't interfere with airborne physics
+		if self.IsGrounded then
+			-- GROUNDED: Stop horizontal movement completely when hitting wall
+			finalMoveVector = Vector3.new(0, 0, 0)
+			self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(0, currentVelocity.Y, 0)
+			currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+		end
+		-- AIRBORNE: Don't stop or push - let natural physics handle it
+	end
+	
+	-- ANTI-STUCK DETECTION: Track if player is stuck against wall while airborne
+	local horizontalVelocity = Vector3.new(currentVelocity.X, 0, currentVelocity.Z)
+	local horizontalSpeed = horizontalVelocity.Magnitude
+	
+	-- Check for walls in multiple directions (look direction and velocity direction)
+	local isNearWallLook = MovementUtils:CheckWallStop(self.PrimaryPart, self.RaycastParams, self.PrimaryPart.CFrame.LookVector)
+	local isNearWallVel = horizontalSpeed > 0.1 and MovementUtils:CheckWallStop(self.PrimaryPart, self.RaycastParams, horizontalVelocity.Unit)
+	local isNearWall = isNearWallLook or isNearWallVel
+	
+	-- Stuck condition: airborne, low speed, near a wall
+	local isStuckCondition = not self.IsGrounded and horizontalSpeed < 5 and isNearWall
+	
+	if isStuckCondition then
+		-- Initialize stuck timer if not set
+		if not self.WallStuckStartTime then
+			self.WallStuckStartTime = tick()
+			LogService:Debug("WALL_STUCK", "Potential stuck detected - starting timer", {
+				HorizontalSpeed = horizontalSpeed,
+				IsAirborne = not self.IsGrounded,
+				TimeSinceWallJump = timeSinceWallJump,
+			})
+		end
+		
+		-- Reduced stuck duration threshold for faster escape (was 0.3)
+		local stuckDuration = tick() - self.WallStuckStartTime
+		if stuckDuration > 0.15 then
+			-- STUCK FOR TOO LONG: Apply escape force
+			LogService:Warn("WALL_STUCK", "Player stuck against wall - applying escape", {
+				StuckDuration = stuckDuration,
+				Position = self.PrimaryPart.Position,
+				Velocity = currentVelocity,
+			})
+			
+			-- Get wall normal from look direction check and push away
+			local _, stuckWallNormal = MovementUtils:CheckWallStopWithNormal(self.PrimaryPart, self.RaycastParams, self.PrimaryPart.CFrame.LookVector)
+			if not stuckWallNormal and horizontalSpeed > 0.1 then
+				_, stuckWallNormal = MovementUtils:CheckWallStopWithNormal(self.PrimaryPart, self.RaycastParams, horizontalVelocity.Unit)
+			end
+			
+			if stuckWallNormal then
+				local escapeDir = Vector3.new(stuckWallNormal.X, 0, stuckWallNormal.Z)
+				if escapeDir.Magnitude > 0.01 then
+					escapeDir = escapeDir.Unit
+					-- Stronger escape force (was 20)
+					self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(
+						escapeDir.X * 30,
+						math.max(currentVelocity.Y, 5), -- Add slight upward push
+						escapeDir.Z * 30
+					)
+					currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+				end
+			else
+				-- No wall normal found, just push up and backward from look direction
+				local backDir = -self.PrimaryPart.CFrame.LookVector
+				self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(
+					backDir.X * 25,
+					math.max(currentVelocity.Y, 10),
+					backDir.Z * 25
+				)
+				currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+			end
+			self.WallStuckStartTime = nil -- Reset timer
+		end
+	else
+		-- Not stuck, reset timer
+		self.WallStuckStartTime = nil
 	end
 
 	local moveForce = MovementUtils:CalculateMovementForce(
@@ -943,14 +1078,15 @@ function CharacterController:CheckCrouchCancelJump()
 end
 
 function CharacterController:ApplyAirborneDownforce(deltaTime)
-	-- Asymmetric Gravity with Float Decay: longer in air = faster fall
+	-- BUTTER SMOOTH GRAVITY: Uses lerped gravity multiplier for smooth transitions
 	if not self.Character or not self.PrimaryPart then
 		return
 	end
 
 	if self.IsGrounded then
-		-- Reset airborne timer when grounded
+		-- Reset when grounded
 		self.FloatDecayStartTime = nil
+		self.SmoothedGravityMultiplier = nil
 		return
 	end
 
@@ -960,55 +1096,75 @@ function CharacterController:ApplyAirborneDownforce(deltaTime)
 	end
 
 	local currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
-
-	-- ASCENDING (Y > 0): Use Standard Gravity - no extra force
-	if currentVelocity.Y > 0 then
-		self.FloatDecayStartTime = tick() -- Reset decay timer when rising
-		return
+	
+	-- Initialize smoothed gravity multiplier if not set
+	if not self.SmoothedGravityMultiplier then
+		self.SmoothedGravityMultiplier = 0.1 -- Start very floaty
 	end
 
-	-- Start tracking airborne time
-	if not self.FloatDecayStartTime then
-		self.FloatDecayStartTime = tick()
-	end
-
-	-- Calculate effective damping with decay
-	local floatDecayConfig = Config.Gameplay.Character.FloatDecay
-	local dampingFactor = gravityConfig.DampingFactor
-
-	if floatDecayConfig and floatDecayConfig.Enabled then
-		local airborneTime = tick() - self.FloatDecayStartTime
-
-		-- VELOCITY-BASED FLOAT THRESHOLD (Rivals-style: faster movement = shorter float)
-		local horizontalSpeed = Vector3.new(currentVelocity.X, 0, currentVelocity.Z).Magnitude
-		local baseFloatDuration = floatDecayConfig.FloatDuration or 0.6
-		local velocityThreshold = floatDecayConfig.VelocityThreshold or 0.5
-		local shrinkRate = floatDecayConfig.ThresholdShrinkRate or 0.005
-
-		-- Calculate dynamic float threshold based on horizontal speed
-		-- At 0 speed: 0.6s float
-		-- At 20 studs/sec: ~0.5s float
-		-- At 40 studs/sec: ~0.4s float
-		-- At 80+ studs/sec: ~0.2s float (clamped to minimum)
-		local effectiveFloatDuration = baseFloatDuration * math.max(velocityThreshold, 1 - (horizontalSpeed * shrinkRate))
-
-		-- After dynamic threshold, start decaying the float
-		if airborneTime > effectiveFloatDuration then
-			local decayTime = airborneTime - effectiveFloatDuration
-
-			-- Decay increases with time and horizontal momentum
-			local decay = decayTime * floatDecayConfig.DecayRate
-			decay = decay + (horizontalSpeed * floatDecayConfig.MomentumFactor)
-
-			-- Reduce damping factor (less float)
-			dampingFactor = math.max(floatDecayConfig.MinDampingFactor, dampingFactor - decay)
+	-- Calculate TARGET gravity multiplier based on state
+	local targetGravityMultiplier
+	
+	if currentVelocity.Y > 2 then
+		-- ASCENDING: Very low gravity (floaty rise)
+		targetGravityMultiplier = 0.1
+		self.FloatDecayStartTime = tick() -- Reset decay timer
+	elseif currentVelocity.Y > -2 then
+		-- PEAK ZONE: Hang time - stay floaty
+		targetGravityMultiplier = 0.15
+		if not self.FloatDecayStartTime then
+			self.FloatDecayStartTime = tick()
 		end
+	else
+		-- FALLING: Gradually increase gravity based on time falling
+		if not self.FloatDecayStartTime then
+			self.FloatDecayStartTime = tick()
+		end
+		
+		local floatDecayConfig = Config.Gameplay.Character.FloatDecay
+		local airborneTime = tick() - self.FloatDecayStartTime
+		local horizontalSpeed = Vector3.new(currentVelocity.X, 0, currentVelocity.Z).Magnitude
+		
+		-- Base target: reduced damping (more gravity)
+		local baseDamping = gravityConfig.DampingFactor -- 0.60
+		
+		if floatDecayConfig and floatDecayConfig.Enabled then
+			local baseFloatDuration = floatDecayConfig.FloatDuration or 0.6
+			local velocityThreshold = floatDecayConfig.VelocityThreshold or 0.5
+			local shrinkRate = floatDecayConfig.ThresholdShrinkRate or 0.005
+			
+			-- Dynamic float based on speed
+			local effectiveFloatDuration = baseFloatDuration * math.max(velocityThreshold, 1 - (horizontalSpeed * shrinkRate))
+			
+			if airborneTime > effectiveFloatDuration then
+				local decayTime = airborneTime - effectiveFloatDuration
+				local decay = decayTime * floatDecayConfig.DecayRate
+				decay = decay + (horizontalSpeed * floatDecayConfig.MomentumFactor)
+				baseDamping = math.max(floatDecayConfig.MinDampingFactor, baseDamping - decay)
+			end
+		end
+		
+		targetGravityMultiplier = baseDamping
 	end
 
-	-- FALLING: Apply upward force with decayed damping
+	-- LINEAR SMOOTH: Move toward target at constant rate (not exponential)
+	-- This creates a straight-line ramp instead of curved arc
+	local linearRate = 0.5 -- Units per second to move toward target
+	local difference = targetGravityMultiplier - self.SmoothedGravityMultiplier
+	local maxChange = linearRate * deltaTime
+	
+	if math.abs(difference) <= maxChange then
+		self.SmoothedGravityMultiplier = targetGravityMultiplier
+	elseif difference > 0 then
+		self.SmoothedGravityMultiplier = self.SmoothedGravityMultiplier + maxChange
+	else
+		self.SmoothedGravityMultiplier = self.SmoothedGravityMultiplier - maxChange
+	end
+
+	-- Apply the smoothed gravity damping
 	local mass = self.PrimaryPart.AssemblyMass
 	local gravity = workspace.Gravity
-	local dampingForce = mass * gravity * dampingFactor
+	local dampingForce = mass * gravity * self.SmoothedGravityMultiplier
 
 	local newYVelocity = currentVelocity.Y + (dampingForce / mass * deltaTime)
 
