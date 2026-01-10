@@ -385,3 +385,27 @@ end
 - Use smallest type possible (Uint8 instead of Uint32 if value is <255)
 - Use enums for string-based states (see `Sera/Schemas.lua` Enums)
 - Check SERA_INTEGRATION.md for detailed examples and troubleshooting
+
+### Crosshair System
+A modular framework for managing dynamic crosshairs that respond to player movement and weapon recoil.
+
+**Architecture:**
+- **CrosshairController** (`ReplicatedStorage/Systems/Crosshair/CrosshairController.lua`): Core logic managing update loops, velocity/recoil state, and applying crosshair modules.
+- **Crosshair Modules** (`ReplicatedStorage/Systems/Crosshair/Crosshairs/`): Individual crosshair behaviors (e.g., Default, Shotgun). Define visual appearance and update logic.
+- **CrosshairUIController** (`StarterPlayerScripts/Controllers/UI/CrosshairUIController.lua`): Client-side bridge connecting the system to weapon events (equip, unequip, fire).
+- **Configuration** (`ReplicatedStorage/Configs/CrosshairConfig.lua`): Defines customization defaults, weapon-to-crosshair mappings, and spread parameters.
+
+**Key Features:**
+- **Velocity Response**: Crosshairs expand when moving, contract when stationary.
+- **Recoil Integration**: Expands on weapon fire events with smooth recovery.
+- **Customization**: Full support for changing colors, sizes, opacities, and toggling elements (dot, lines).
+- **Modular Design**: Easy to add new crosshair styles by creating new modules in `Crosshairs/`.
+
+**Utilities:**
+The system relies on several core utilities in `ReplicatedStorage/Utils/`:
+- **Signal**: Lightweight event handling.
+- **ConnectionManager**: Grouped connection management for clean lifecycle and memory safety.
+- **TweenLibrary**: Wrapper for common UI animations.
+
+**Usage:**
+The system is automatically initialized by `Initializer.client.lua`. It listens to events from `InventoryController` to swap crosshairs and apply recoil effects automatically.

@@ -37,7 +37,8 @@
       "Bash(for file in CHARACTER_SYSTEM.md NETWORK_REPLICATION.md MOVEMENT_SYSTEMS.md ARCHITECTURE_OVERVIEW.md ANTICHEAT_INTEGRATION.md INPUT_AND_CAMERA.md ANIMATION_AND_RAGDOLL.md)",
       "Bash(do tail -5 \"$file\")",
       "Bash(echo:*)",
-      "Bash(done)"
+      "Bash(done)",
+      "mcp__nia__manage_resource"
     ],
     "deny": [],
     "ask": []

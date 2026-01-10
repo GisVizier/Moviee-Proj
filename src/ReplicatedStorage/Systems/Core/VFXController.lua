@@ -35,10 +35,38 @@ function VFXController:Init()
 		self:SetupClientConnections()
 	end
 	
+	-- Load Kit VFX Modules
+	self.KitEffects = {}
+	local vfxFolder = ReplicatedStorage:FindFirstChild("VFX")
+	if vfxFolder then
+		local kitsFolder = vfxFolder:FindFirstChild("Kits")
+		if kitsFolder then
+			for _, module in ipairs(kitsFolder:GetChildren()) do
+				if module:IsA("ModuleScript") then
+					local success, result = pcall(function()
+						-- Store by module name (e.g. "WhiteBeard")
+						local kitName = module.Name:gsub("VFX", "") -- Remove "VFX" suffix if present
+						-- Or just use the module name if preferred. Let's support both.
+						-- If file is WhiteBeardVFX, access via "WhiteBeard"
+						self.KitEffects[kitName] = require(module)
+						self.KitEffects[module.Name] = self.KitEffects[kitName] -- Alias
+						LogService:Debug("VFX", "Loaded Kit VFX module", { Name = kitName })
+					end)
+					if not success then
+						LogService:Warn("VFX", "Failed to load Kit VFX module", { Module = module.Name, Error = result })
+					end
+				end
+			end
+		end
+	else
+		LogService:Warn("VFX", "VFX folder not found in ReplicatedStorage")
+	end
+	
 	LogService:Info("VFX", "VFXController initialized", {
 		HasAssets = assetsFolder ~= nil,
 		IsServer = isServer,
 		IsClient = isClient,
+		KitModulesLoaded = self.KitEffects and table.maxn(self.KitEffects) or 0
 	})
 end
 
@@ -82,14 +110,40 @@ function VFXController:SetupServerConnections()
 end
 
 function VFXController:SetupClientConnections()
-	RemoteEvents:ConnectClient("PlayVFX", function(vfxName, position, fromPlayer, config)
-		local targetParent = nil
-		if fromPlayer and fromPlayer.Character then
-			local bodyPart = CharacterLocations:GetBody(fromPlayer.Character) 
-			targetParent = bodyPart or fromPlayer.Character.PrimaryPart
+	-- Handle legacy VFX format (vfxName, position, fromPlayer, config)
+	RemoteEvents:ConnectClient("PlayVFX", function(arg1, arg2, arg3, arg4)
+		-- Check if this is kit ability format (table with Effect key)
+		if type(arg1) == "table" and arg1.Effect then
+			local data = arg1
+			local position = data.Position
+			local ownerUserId = data.Owner
+			local params = data.Params or {}
+			
+			local targetParent = nil
+			if ownerUserId then
+				local owner = Players:GetPlayerByUserId(ownerUserId)
+				if owner and owner.Character then
+					local bodyPart = CharacterLocations:GetBody(owner.Character)
+					targetParent = bodyPart or owner.Character.PrimaryPart
+				end
+			end
+			
+			self:PlayVFXLocal(data.Effect, position, targetParent, params)
+		else
+			-- Legacy format
+			local vfxName = arg1
+			local position = arg2
+			local fromPlayer = arg3
+			local config = arg4
+			
+			local targetParent = nil
+			if fromPlayer and fromPlayer.Character then
+				local bodyPart = CharacterLocations:GetBody(fromPlayer.Character) 
+				targetParent = bodyPart or fromPlayer.Character.PrimaryPart
+			end
+			
+			self:PlayVFXLocal(vfxName, position, targetParent, config)
 		end
-		
-		self:PlayVFXLocal(vfxName, position, targetParent, config)
 	end)
 	
 	RemoteEvents:ConnectClient("StopVFX", function(vfxName, fromPlayer)
@@ -171,6 +225,36 @@ function VFXController:PlayVFXReplicated(vfxName, position, config)
 end
 
 function VFXController:PlayVFXLocal(vfxName, position, parent, config)
+	-- CHECK FOR MODULAR KIT VFX (Format: "KitName.EffectName")
+	if string.find(vfxName, "%.") then
+		local parts = string.split(vfxName, ".")
+		if #parts == 2 then
+			local kitName = parts[1]
+			local effectName = parts[2]
+			
+			if self.KitEffects and self.KitEffects[kitName] then
+				local effectFunc = self.KitEffects[kitName][effectName]
+				if effectFunc and type(effectFunc) == "function" then
+					-- Call the modular effect function
+					task.spawn(function()
+						local success, err = pcall(function()
+							effectFunc({
+								Position = position,
+								Parent = parent,
+								Params = config, -- Pass config as Params
+								Owner = config and config.Owner -- Optional owner if passed in config
+							})
+						end)
+						if not success then
+							LogService:Warn("VFX", "Error playing modular VFX", { VFX = vfxName, Error = err })
+						end
+					end)
+					return true -- Handled successfully
+				end
+			end
+		end
+	end
+
 	local asset = self:GetVFXAsset(vfxName)
 	if not asset then
 		return nil

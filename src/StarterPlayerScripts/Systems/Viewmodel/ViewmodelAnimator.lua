@@ -312,6 +312,39 @@ function ViewmodelAnimator:GetTrack(animationName)
 	return self.AnimationTracks[animationName]
 end
 
+function ViewmodelAnimator:LoadAnimation(animationName, animationId, priority)
+	if not self.Animator then
+		Log:Warn("VIEWMODEL", "Cannot load animation - no Animator", { Animation = animationName })
+		return false
+	end
+
+	if not animationId or animationId == "" or animationId == "rbxassetid://0" then
+		Log:Warn("VIEWMODEL", "Invalid animation ID", { Animation = animationName, ID = animationId })
+		return false
+	end
+
+	local animation = Instance.new("Animation")
+	animation.AnimationId = animationId
+
+	local success, result = pcall(function()
+		return self.Animator:LoadAnimation(animation)
+	end)
+
+	if not success then
+		Log:Warn("VIEWMODEL", "Failed to load animation", { Animation = animationName, Error = result })
+		return false
+	end
+
+	local track = result
+	track.Priority = priority or self.AnimationPriorities[animationName] or Enum.AnimationPriority.Action
+	track.Looped = false
+
+	self.AnimationTracks[animationName] = track
+
+	Log:Debug("VIEWMODEL", "Dynamically loaded animation", { Animation = animationName, ID = animationId })
+	return true
+end
+
 function ViewmodelAnimator:Cleanup()
 	self:StopMovementUpdates()
 	self:StopAllAnimations()

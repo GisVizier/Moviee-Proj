@@ -33,11 +33,14 @@ function MovementInputProcessor:Init(characterController)
 	end
 end
 
+function MovementInputProcessor:IsJumping()
+	return self.JumpPressed
+end
+
 function MovementInputProcessor:OnJumpPressed()
 	-- Only reset JumpExecuted if this is a NEW press (wasn't already pressed)
 	-- This prevents held inputs from re-triggering wall jumps
 	local wasAlreadyPressed = self.JumpPressed
-
 	self.JumpPressed = true
 
 	-- Only reset executed state on a fresh press, not while holding

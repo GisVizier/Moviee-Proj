@@ -15,6 +15,7 @@ UIManager.__index = UIManager
 local UI_MODULES = {
 	"MobileControls",
 	"ChatMonitor",
+	"CoreUIController",
 }
 
 function UIManager.new()
@@ -41,7 +42,12 @@ function UIManager:Init()
 		if module then
 			local success, result = pcall(require, module)
 			if success then
-				self._uiModules[moduleName] = result
+				-- If module has a `new` function, instantiate it
+				if result.new then
+					self._uiModules[moduleName] = result.new()
+				else
+					self._uiModules[moduleName] = result
+				end
 				LogService:Debug("UI_MANAGER", "Loaded UI module", { Module = moduleName })
 			else
 				LogService:Error("UI_MANAGER", "Failed to load UI module", {
@@ -108,6 +114,10 @@ function UIManager:Hide()
 end
 
 function UIManager:GetUIModule(moduleName)
+	return self._uiModules[moduleName]
+end
+
+function UIManager:GetModule(moduleName)
 	return self._uiModules[moduleName]
 end
 

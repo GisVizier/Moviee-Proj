@@ -154,11 +154,12 @@ local utilsFolder = safeWaitForChild(replicatedStorage, "Utils", 5)
 local weaponsFolder = safeWaitForChild(replicatedStorage, "Weapons", 5)
 
 -- Cache system subfolders
-local movementSystemsFolder, characterSystemsFolder, coreSystemsFolder
+local movementSystemsFolder, characterSystemsFolder, coreSystemsFolder, kitsSystemsFolder
 if systemsFolder then
 	movementSystemsFolder = safeWaitForChild(systemsFolder, "Movement", 3)
 	characterSystemsFolder = safeWaitForChild(systemsFolder, "Character", 3)
 	coreSystemsFolder = safeWaitForChild(systemsFolder, "Core", 3)
+	kitsSystemsFolder = safeWaitForChild(systemsFolder, "Kits", 3)
 end
 
 -- Auto-load action modules from a category folder
@@ -215,6 +216,15 @@ Locations.Modules = {
 			FOVController = coreSystemsFolder.FOVController,
 			VFXController = coreSystemsFolder.VFXController,
 		} or {},
+		Crosshair = (function()
+			local crosshairSystem = systemsFolder and safeWaitForChild(systemsFolder, "Crosshair", 3)
+			return crosshairSystem
+					and {
+						CrosshairController = crosshairSystem.CrosshairController,
+						Types = crosshairSystem.Types,
+					}
+				or {}
+		end)(),
 		Round = (function()
 			local roundSystemsFolder = systemsFolder and safeWaitForChild(systemsFolder, "Round", 3)
 			return roundSystemsFolder
@@ -225,6 +235,14 @@ Locations.Modules = {
 					}
 				or {}
 		end)(),
+		Kits = kitsSystemsFolder and {
+			BaseAbility = kitsSystemsFolder.BaseAbility,
+			BaseKit = kitsSystemsFolder.BaseKit,
+			AbilityUtils = kitsSystemsFolder.AbilityUtils,
+			PassiveAbility = kitsSystemsFolder.PassiveAbility,
+			ActiveAbility = kitsSystemsFolder.ActiveAbility,
+			UltimateAbility = kitsSystemsFolder.UltimateAbility,
+		} or {},
 	},
 
 	-- Utils (small helper functions only)
@@ -250,7 +268,23 @@ Locations.Modules = {
 		WalkDirectionDetector = utilsFolder.WalkDirectionDetector,
 		WallBoostDirectionDetector = utilsFolder.WallBoostDirectionDetector,
 		InputDisplayUtil = utilsFolder.InputDisplayUtil,
+		Signal = utilsFolder.Signal,
+		ConnectionManager = utilsFolder.ConnectionManager,
+		TweenLibrary = utilsFolder.TweenLibrary,
 	} or {},
+
+	-- CoreUI - Declarative UI Framework
+	-- NOTE: In Rojo, a folder with init.lua becomes the ModuleScript itself
+	CoreUI = (function()
+		local coreUIModule = safeWaitForChild(replicatedStorage, "CoreUI", 5)
+		if coreUIModule then
+			return {
+				CoreUI = coreUIModule, -- The folder IS the ModuleScript (init.lua)
+				Modules = coreUIModule:FindFirstChild("Modules"),
+			}
+		end
+		return {}
+	end)(),
 
 	-- Weapons system (most archived - only configs kept for viewmodel)
 	Weapons = {

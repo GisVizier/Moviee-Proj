@@ -9,6 +9,7 @@ local RemoteEvents = require(Locations.Modules.RemoteEvents)
 local LoadoutConfig = require(ReplicatedStorage.Configs.LoadoutConfig)
 local Log = require(Locations.Modules.Systems.Core.LogService)
 local ServiceRegistry = require(Locations.Modules.Utils.ServiceRegistry)
+local Signal = require(Locations.Modules.Utils.Signal)
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -20,6 +21,11 @@ InventoryController.IsSwitching = false
 InventoryController.LastSwitchTime = 0
 InventoryController.LastScrollTime = 0
 InventoryController.ViewmodelController = nil
+
+-- Signals for other systems to listen to
+InventoryController.WeaponEquipped = Signal.new()
+InventoryController.WeaponUnequipped = Signal.new()
+InventoryController.WeaponFired = Signal.new()
 
 function InventoryController:Init()
 	Log:RegisterCategory("INVENTORY", "Client inventory and weapon switching")
@@ -138,6 +144,11 @@ function InventoryController:EquipWeaponFromData(data)
 		return
 	end
 
+	-- Fire unequip signal for previous weapon
+	if self.CurrentWeaponName then
+		self.WeaponUnequipped:fire(self.CurrentWeaponName)
+	end
+
 	if self.ViewmodelController:IsViewmodelActive() then
 		self.ViewmodelController:DestroyViewmodel()
 	end
@@ -147,6 +158,14 @@ function InventoryController:EquipWeaponFromData(data)
 	self.ViewmodelController:Create(LocalPlayer, data.WeaponName)
 
 	Log:Info("INVENTORY", "Weapon equipped", { Weapon = data.WeaponName })
+	
+	-- Fire equip signal for crosshairs and other systems
+	self.WeaponEquipped:fire(data.WeaponName, {
+		WeaponType = data.WeaponType,
+		WeaponName = data.WeaponName,
+		SkinName = data.SkinName,
+		Slot = data.Slot,
+	})
 end
 
 function InventoryController:RequestWeaponSwitch(slotName)

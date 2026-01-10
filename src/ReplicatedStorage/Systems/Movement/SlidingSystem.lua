@@ -99,72 +99,8 @@ function SlidingSystem:Init()
 end
 
 function SlidingSystem:CreateSlideTrail()
-	if not self.Character or not self.PrimaryPart then
-		return
-	end
-	
-	-- Remove any existing trail first
-	self:RemoveSlideTrail()
-	
-	-- Create folder to store trail parts
-	local trailFolder = Instance.new("Folder")
-	trailFolder.Name = "SlideTrailParts"
-	trailFolder.Parent = workspace
-	self.TrailFolder = trailFolder
-	
-	-- Start spawning parts every 0.1 seconds
-	self.TrailSpawnConnection = game:GetService("RunService").Heartbeat:Connect(function()
-		if not self.IsSliding or not self.PrimaryPart then
-			return
-		end
-		
-		-- Only spawn every ~0.1 seconds
-		local currentTime = tick()
-		if not self.LastTrailSpawnTime then
-			self.LastTrailSpawnTime = 0
-		end
-		
-		if currentTime - self.LastTrailSpawnTime < 0.1 then
-			return
-		end
-		self.LastTrailSpawnTime = currentTime
-		
-		-- Get center position from PrimaryPart (Root)
-		local spawnPosition = self.PrimaryPart.Position
-		
-		-- Create trail part
-		local trailPart = Instance.new("Part")
-		trailPart.Name = "SlideTrailPart"
-		trailPart.Size = Vector3.new(1.5, 0.5, 1.5) -- Bigger block
-		trailPart.Position = spawnPosition
-		trailPart.Anchored = true
-		trailPart.CanCollide = false
-		trailPart.CanQuery = false
-		trailPart.CanTouch = false
-		trailPart.CastShadow = false
-		trailPart.Material = Enum.Material.Neon
-		trailPart.Color = Color3.fromRGB(255, 50, 50) -- Red
-		trailPart.Transparency = 0.3
-		trailPart.Parent = trailFolder
-		
-		-- Fade out and destroy after 10 seconds
-		task.spawn(function()
-			local fadeTime = 10.0
-			local startTime = tick()
-			
-			while tick() - startTime < fadeTime do
-				local elapsed = tick() - startTime
-				local alpha = elapsed / fadeTime
-				trailPart.Transparency = 0.3 + (0.7 * alpha)
-				trailPart.Size = trailPart.Size * 0.995 -- Shrink slightly
-				task.wait(0.05)
-			end
-			
-			if trailPart and trailPart.Parent then
-				trailPart:Destroy()
-			end
-		end)
-	end)
+	-- Trail disabled
+	return
 end
 
 function SlidingSystem:RemoveSlideTrail()

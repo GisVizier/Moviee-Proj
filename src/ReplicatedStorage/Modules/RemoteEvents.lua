@@ -114,6 +114,16 @@ local EVENT_DEFINITIONS = {
 
 	{ name = "StartContinuousVFXRequest", description = "Client requests to start a continuous VFX on other clients" },
 	{ name = "StartContinuousVFX", description = "Server broadcasts start of continuous VFX to other clients" },
+
+	-- Kit system events
+	{ name = "ActivateAbility", description = "Client requests ability activation" },
+	{ name = "AbilityActivated", description = "Server confirms ability started (broadcast)" },
+	{ name = "AbilityEnded", description = "Server notifies ability ended (broadcast)" },
+	{ name = "AbilityInterrupted", description = "Server notifies ability interrupted (broadcast)" },
+	{ name = "UltimateChargeUpdate", description = "Server updates client on ultimate charge" },
+	{ name = "KitAssigned", description = "Server assigns kit to player" },
+	{ name = "RequestKitState", description = "Client requests current kit state" },
+	{ name = "KitStateUpdate", description = "Server sends kit state to client" },
 }
 
 function RemoteEvents:Init()

@@ -285,25 +285,52 @@ end
 
 -- RemoteEvent handlers
 function SoundManager:SetupServerConnections()
-	RemoteEvents:ConnectServer("PlaySoundRequest", function(player, category, soundName, position, pitchOverride)
-		-- Validate request
-		if not self:ValidateSoundRequest(player, category, soundName) then
-			return
-		end
-
-		-- Play sound for other clients (excluding sender)
-		for _, otherPlayer in pairs(Players:GetPlayers()) do
-			if otherPlayer ~= player then
-				RemoteEvents:FireClient("PlaySound", otherPlayer, category, soundName, position, player, pitchOverride)
+	-- Handle legacy format: (player, category, soundName, position, pitchOverride)
+	-- Handle kit format: (player, {Sound, Position, Owner})
+	RemoteEvents:ConnectServer("PlaySoundRequest", function(player, arg1, arg2, arg3, arg4)
+		-- Check if this is kit ability format (table with Sound key)
+		if type(arg1) == "table" and arg1.Sound then
+			local data = arg1
+			local soundName = data.Sound
+			local position = data.Position
+			
+			-- Broadcast to all clients
+			for _, otherPlayer in pairs(Players:GetPlayers()) do
+				if otherPlayer ~= player then
+					RemoteEvents:FireClient("PlaySound", otherPlayer, data)
+				end
 			end
-		end
+			
+			Log:Debug("SOUND", "Replicated kit ability sound", {
+				Player = player.Name,
+				Sound = soundName,
+			})
+		else
+			-- Legacy format
+			local category = arg1
+			local soundName = arg2
+			local position = arg3
+			local pitchOverride = arg4
+			
+			-- Validate request
+			if not self:ValidateSoundRequest(player, category, soundName) then
+				return
+			end
 
-		Log:Debug("SOUND", "Replicated sound", {
-			Player = player.Name,
-			Category = category,
-			Sound = soundName,
-			Pitch = pitchOverride,
-		})
+			-- Play sound for other clients (excluding sender)
+			for _, otherPlayer in pairs(Players:GetPlayers()) do
+				if otherPlayer ~= player then
+					RemoteEvents:FireClient("PlaySound", otherPlayer, category, soundName, position, player, pitchOverride)
+				end
+			end
+
+			Log:Debug("SOUND", "Replicated sound", {
+				Player = player.Name,
+				Category = category,
+				Sound = soundName,
+				Pitch = pitchOverride,
+			})
+		end
 	end)
 
 	RemoteEvents:ConnectServer("StopSoundRequest", function(player, category, soundName)
@@ -328,43 +355,75 @@ function SoundManager:SetupServerConnections()
 end
 
 function SoundManager:SetupClientConnections()
-	RemoteEvents:ConnectClient("PlaySound", function(category, soundName, _, fromPlayer, pitchOverride)
-		-- Find the player's character for positioning - sound follows the player
-		local targetParent = SoundService
-		if fromPlayer and fromPlayer.Character then
-			-- Try to use the player's body part for center positioning
-			local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
-
-			local bodyPart = CharacterLocations:GetBody(fromPlayer.Character)
-			if bodyPart then
-				targetParent = bodyPart
-			elseif fromPlayer.Character.PrimaryPart then
-				-- Fallback to PrimaryPart if no body part found
-				targetParent = fromPlayer.Character.PrimaryPart
+	-- Handle both legacy format and kit ability format
+	RemoteEvents:ConnectClient("PlaySound", function(arg1, arg2, arg3, arg4, arg5)
+		-- Check if this is kit ability format (table with Sound key)
+		if type(arg1) == "table" and arg1.Sound then
+			local data = arg1
+			local soundName = data.Sound
+			local position = data.Position
+			local ownerUserId = data.Owner
+			
+			-- Find owner's character for 3D positioning
+			local targetParent = SoundService
+			if ownerUserId then
+				local owner = Players:GetPlayerByUserId(ownerUserId)
+				if owner and owner.Character then
+					local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
+					local bodyPart = CharacterLocations:GetBody(owner.Character)
+					targetParent = bodyPart or owner.Character.PrimaryPart or SoundService
+				end
 			end
-		end
+			
+			-- Try to play as category/soundName (e.g., "SFX/QuakeBall")
+			local parts = string.split(soundName, "/")
+			if #parts == 2 then
+				self:PlaySound(parts[1], parts[2], targetParent)
+			else
+				-- Assume it's just a sound name in SFX category
+				self:PlaySound("SFX", soundName, targetParent)
+			end
+		else
+			-- Legacy format: (category, soundName, _, fromPlayer, pitchOverride)
+			local category = arg1
+			local soundName = arg2
+			local fromPlayer = arg4
+			local pitchOverride = arg5
+			
+			-- Find the player's character for positioning
+			local targetParent = SoundService
+			if fromPlayer and fromPlayer.Character then
+				local CharacterLocations = require(Locations.Modules.Systems.Character.CharacterLocations)
+				local bodyPart = CharacterLocations:GetBody(fromPlayer.Character)
+				if bodyPart then
+					targetParent = bodyPart
+				elseif fromPlayer.Character.PrimaryPart then
+					targetParent = fromPlayer.Character.PrimaryPart
+				end
+			end
 
-		-- Generate sound key for tracking
-		local soundKey = category .. "_" .. soundName
+			-- Generate sound key for tracking
+			local soundKey = category .. "_" .. soundName
 
-		-- Initialize player's sound table if needed
-		if not replicatedPlayerSounds[fromPlayer] then
-			replicatedPlayerSounds[fromPlayer] = {}
-		end
+			-- Initialize player's sound table if needed
+			if not replicatedPlayerSounds[fromPlayer] then
+				replicatedPlayerSounds[fromPlayer] = {}
+			end
 
-		-- Stop any existing sound from this player/category/name by calling :Stop() on stored instance
-		if replicatedPlayerSounds[fromPlayer][soundKey] then
-			replicatedPlayerSounds[fromPlayer][soundKey]:Stop()
-			replicatedPlayerSounds[fromPlayer][soundKey]:Destroy()
-			replicatedPlayerSounds[fromPlayer][soundKey] = nil
-		end
+			-- Stop any existing sound from this player/category/name
+			if replicatedPlayerSounds[fromPlayer][soundKey] then
+				replicatedPlayerSounds[fromPlayer][soundKey]:Stop()
+				replicatedPlayerSounds[fromPlayer][soundKey]:Destroy()
+				replicatedPlayerSounds[fromPlayer][soundKey] = nil
+			end
 
-		-- Play the new sound with pitch override
-		local sound = self:PlaySound(category, soundName, targetParent, pitchOverride)
+			-- Play the new sound with pitch override
+			local sound = self:PlaySound(category, soundName, targetParent, pitchOverride)
 
-		-- Store the new Sound instance for direct control
-		if sound then
-			replicatedPlayerSounds[fromPlayer][soundKey] = sound
+			-- Store the new Sound instance for direct control
+			if sound then
+				replicatedPlayerSounds[fromPlayer][soundKey] = sound
+			end
 		end
 	end)
 

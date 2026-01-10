@@ -28,6 +28,10 @@ local controllers = {
 	"FootstepController",
 	"ViewmodelController",
 	"InventoryController",
+	"CrosshairUIController",
+	"KitController",
+	"KitAnimationController",
+	"ViewmodelSwapController",
 }
 local loadedControllers =
 	ServiceLoader:LoadModules(LocalPlayer:WaitForChild("PlayerScripts").Controllers, controllers, "CLIENT")
@@ -48,6 +52,9 @@ VFXController:Init()
 local UIManager = require(Locations.Client.UI.UIManager)
 local uiManager = UIManager.new()
 uiManager:Init()
+
+-- CoreUI is initialized through UIManager
+-- Access it via: uiManager:GetModule("CoreUIController")
 
 LogService:Info("INITIALIZER", "Loaded controllers", {
 	controllerCount = #controllers,

@@ -363,12 +363,12 @@ ViewmodelConfig.IdleActions = {
 -- Highlight applied to viewmodel for visibility
 --============================================================================
 ViewmodelConfig.Highlight = {
-	Enabled = true,
-	FillColor = Color3.fromRGB(255, 255, 255),
-	FillTransparency = 0.95,
-	OutlineColor = Color3.fromRGB(0, 0, 0),
-	OutlineTransparency = 0.35,
-	DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+    Enabled = true,
+    FillColor = Color3.fromRGB(255, 255, 255),
+    FillTransparency = 0.99,
+    OutlineColor = Color3.fromRGB(0, 0, 0),
+    OutlineTransparency = 0.95,
+    DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
 }
 
 --============================================================================
