@@ -40,8 +40,6 @@ function WeaponController:OnCharacterSpawned(character)
 		return
 	end
 
-	self:UnequipCurrentWeapon()
-
 	self.ViewmodelController = ServiceRegistry:GetController("ViewmodelController")
 end
 

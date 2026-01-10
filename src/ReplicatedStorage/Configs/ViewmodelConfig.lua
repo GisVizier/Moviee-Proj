@@ -407,6 +407,49 @@ ViewmodelConfig.DefaultCharacterAnimations = {
 --============================================================================
 ViewmodelConfig.Weapons = {
 	--========================================
+	-- FIST (DEFAULT VIEWMODEL)
+	--========================================
+	Fist = {
+		ModelPath = "Fist/Fist_Default",
+		Weight = 1.0,
+		CanFireDuringEquip = true,
+		Offset = CFrame.new(0, 0, 0),
+		ADSOffset = CFrame.new(0, 0, 0),
+		ADSFOV = 70,
+
+		ADS = {
+			EnterSpeed = 12,
+			ExitSpeed = 15,
+			UnADSOnShoot = false,
+		},
+
+		Sway = {
+			Multiplier = 1.0,
+			ADSMultiplier = 0.5,
+		},
+
+		Bob = {
+			WalkMultiplier = 1.0,
+			RunMultiplier = 1.0,
+			ADSMultiplier = 0.5,
+		},
+
+		Effects = {},
+
+		Animations = {
+			Idle = "rbxassetid://0",
+			Walk = "rbxassetid://0",
+			Run = "rbxassetid://0",
+			ADS = "rbxassetid://0",
+			Fire = "rbxassetid://0",
+			Reload = "rbxassetid://0",
+			Equip = "rbxassetid://0",
+		},
+
+		Sounds = {},
+	},
+
+	--========================================
 	-- SHOTGUN
 	--========================================
 	Shotgun = {

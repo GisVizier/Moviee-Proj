@@ -305,7 +305,7 @@ function CharacterController:UpdateMovement(_deltaTime)
 		
 		if shouldShowSpeedFX then
 			if not VFXController:IsContinuousVFXActive("SpeedFX") then
-				VFXController:StartContinuousVFX("SpeedFX", self.PrimaryPart)
+				VFXController:StartContinuousVFXReplicated("SpeedFX", self.PrimaryPart)
 			end
 			-- Update position AND orientation to follow velocity direction
 			VFXController:UpdateContinuousVFXOrientation("SpeedFX", fullVelocity, self.PrimaryPart)
@@ -443,13 +443,6 @@ function CharacterController:ApplyMovement()
 	end
 
 	local weightMultiplier = 1.0
-	-- Cache WeaponController lookup to avoid spamming "not found" every frame
-	if self.WeaponController == nil then
-		self.WeaponController = ServiceRegistry:GetController("WeaponController") or false
-	end
-	if self.WeaponController and self.WeaponController.GetCurrentWeight then
-		weightMultiplier = self.WeaponController:GetCurrentWeight()
-	end
 
 	-- WALL STOP: Check if trying to move into a wall (using input direction) and stop completely
 	-- SKIP if recently wall jumped (prevents WallStop from zeroing velocity right after wall jump)
@@ -484,7 +477,39 @@ function CharacterController:ApplyMovement()
 	local isNearWallVel = horizontalSpeed > 0.1 and MovementUtils:CheckWallStop(self.PrimaryPart, self.RaycastParams, horizontalVelocity.Unit)
 	local isNearWall = isNearWallLook or isNearWallVel
 	
-	-- Stuck condition: airborne, low speed, near a wall
+	-- STUCK IN AIR DETECTION (separate from wall stuck)
+	-- If airborne with very low velocity (both horizontal and vertical), apply downward force
+	local totalSpeed = currentVelocity.Magnitude
+	local isAirborneStuck = not self.IsGrounded and totalSpeed < 3 and timeSinceWallJump > 0.3
+	
+	if isAirborneStuck then
+		if not self.AirborneStuckStartTime then
+			self.AirborneStuckStartTime = tick()
+		end
+		
+		local airborneStuckDuration = tick() - self.AirborneStuckStartTime
+		if airborneStuckDuration > 0.1 then
+			-- STUCK IN AIR: Apply strong downward force to break free
+			LogService:Warn("AIR_STUCK", "Player stuck in air - applying gravity", {
+				Duration = airborneStuckDuration,
+				Velocity = currentVelocity,
+				Position = self.PrimaryPart.Position,
+			})
+			
+			-- Apply downward velocity to break free
+			self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(
+				currentVelocity.X,
+				math.min(currentVelocity.Y, -30), -- Force downward
+				currentVelocity.Z
+			)
+			currentVelocity = self.PrimaryPart.AssemblyLinearVelocity
+			self.AirborneStuckStartTime = nil
+		end
+	else
+		self.AirborneStuckStartTime = nil
+	end
+	
+	-- WALL STUCK condition: airborne, low speed, near a wall
 	local isStuckCondition = not self.IsGrounded and horizontalSpeed < 5 and isNearWall
 	
 	if isStuckCondition then

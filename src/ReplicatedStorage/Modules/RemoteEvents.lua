@@ -111,6 +111,9 @@ local EVENT_DEFINITIONS = {
 	{ name = "PlayVFX", description = "Server broadcasts VFX to other clients" },
 	{ name = "StopVFXRequest", description = "Client requests VFX stop replication" },
 	{ name = "StopVFX", description = "Server broadcasts VFX stop to other clients" },
+
+	{ name = "StartContinuousVFXRequest", description = "Client requests to start a continuous VFX on other clients" },
+	{ name = "StartContinuousVFX", description = "Server broadcasts start of continuous VFX to other clients" },
 }
 
 function RemoteEvents:Init()

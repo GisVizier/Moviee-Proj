@@ -17,6 +17,10 @@ local Log = require(Locations.Modules.Systems.Core.LogService)
 -- Initialize SoundManager
 SoundManager:Init()
 
+-- Initialize VFXController
+local VFXController = require(Locations.Modules.Systems.Core.VFXController)
+VFXController:Init()
+
 Log:RegisterCategory("SERVER_INIT", "Server initialization and setup")
 
 -- Move character template to ReplicatedStorage so clients can access it
@@ -35,6 +39,8 @@ local services = {
 	"AnimationService",
 	"NPCService",
 	"RoundService",
+	"InventoryService",
+	"ArmReplicationService",
 }
 local loadedServices = ServiceLoader:LoadModules(ServerScriptService.Services, services, "SERVER")
 

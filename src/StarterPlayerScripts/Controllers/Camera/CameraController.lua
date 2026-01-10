@@ -486,97 +486,94 @@ function CameraController:UpdateFirstPersonCamera()
 	local wrappedAngleY = self.AngleY % 360
 
 	if self.IsThirdPerson then
-		-- THIRD PERSON: Orbit camera around character (like Fortnite)
-		local distance = Config.Controls.Camera.ThirdPersonDistance
-		local height = Config.Controls.Camera.ThirdPersonHeight
+        -- OVER-THE-SHOULDER THIRD PERSON
+        local distance = Config.Controls.Camera.ThirdPersonDistance      -- e.g. 6
+        local height   = Config.Controls.Camera.ThirdPersonHeight        -- e.g. 1.5
 
-		-- Calculate camera position by rotating around the character
-		-- Start with camera behind character, then apply vertical angle to orbit up/down
-		local horizontalRotation = CFrame.Angles(0, math.rad(wrappedAngleY), 0)
-		local verticalRotation = CFrame.Angles(math.rad(self.AngleX), 0, 0)
+        -- New offsets (add these to your Config)
+        local shoulderX = Config.Controls.Camera.ShoulderOffsetX or 1.75   -- +right shoulder, try 1.25 - 2.0
+        local shoulderY = Config.Controls.Camera.ShoulderOffsetY or 0.15   -- small lift, try 0.25 - 1.0
 
-		-- Position camera at character head + height offset, then rotate back by distance
-		local focusPoint = headCFrame + Vector3.new(0, height, 0)
-		local cameraOffset = verticalRotation * CFrame.new(0, 0, distance)
+        -- Base pivot near head (plus your crouch offset) and a little height
+        local pivotCF = headCFrame + Vector3.new(0, height, 0)
 
-		-- Calculate desired camera position
-		local desiredCameraCFrame = focusPoint * horizontalRotation * cameraOffset
-		local desiredCameraPosition = desiredCameraCFrame.Position
+        -- Build aim rotation from yaw + pitch
+        local yawCF   = CFrame.Angles(0, math.rad(wrappedAngleY), 0)
+        local pitchCF = CFrame.Angles(math.rad(self.AngleX), 0, 0)
 
-		-- CAMERA COLLISION: Use spherecast to detect obstacles and prevent clipping
-		-- Spherecast is better than raycast because it detects collisions around the camera, not just a single line
-		local rayOrigin = focusPoint.Position
-		local rayDirection = desiredCameraPosition - rayOrigin
-		local rayDistance = rayDirection.Magnitude
+        -- IMPORTANT: yaw then pitch for typical shoulder controls
+        local aimCF = pivotCF * yawCF * pitchCF
 
-		local raycastParams = RaycastParams.new()
-		raycastParams.FilterType = Enum.RaycastFilterType.Exclude
-		raycastParams.FilterDescendantsInstances = { self.Character }
-		raycastParams.RespectCanCollide = true
-		raycastParams.CollisionGroup = "Players"
+        -- Camera offset in the aim space:
+        -- +X = right shoulder, +Y = up, +Z = backwards (Roblox CFrame: +Z goes "back")
+        local desiredCameraCF = aimCF * CFrame.new(shoulderX, shoulderY, distance)
+        local desiredCameraPosition = desiredCameraCF.Position
 
-		-- Use Blockcast (sphere cast) with a small radius to detect obstacles more reliably
-		-- This prevents the camera from clipping through walls/ground even at angles
-		local cameraRadius = 0.5 -- Camera has a "size" of 0.5 studs
-		local spherecastResult = workspace:Spherecast(rayOrigin, cameraRadius, rayDirection, raycastParams)
+        -- Spherecast collision from pivot to desired camera position
+        local rayOrigin = pivotCF.Position
+        local rayDirection = desiredCameraPosition - rayOrigin
 
-		local finalCameraPosition
-		if spherecastResult then
-			-- Hit something! Move camera closer to avoid clipping
-			-- Pull back a bit more (1 stud) to account for the sphere radius
-			local hitDistance = (spherecastResult.Position - rayOrigin).Magnitude
-			local safeDistance = math.max(hitDistance - 1, 0.5) -- Minimum 0.5 studs from character
-			finalCameraPosition = rayOrigin + (rayDirection.Unit * safeDistance)
-		else
-			-- No collision, use desired position
-			finalCameraPosition = desiredCameraPosition
-		end
+        local raycastParams = RaycastParams.new()
+        raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+        raycastParams.FilterDescendantsInstances = { self.Character }
+        raycastParams.RespectCanCollide = true
+        raycastParams.CollisionGroup = "Players"
 
-		-- Apply final camera position while maintaining look direction
-		Camera.CFrame = CFrame.new(finalCameraPosition, focusPoint.Position)
+        local cameraRadius = 0.5
+        local spherecastResult = workspace:Spherecast(rayOrigin, cameraRadius, rayDirection, raycastParams)
 
-		-- DISTANCE-BASED TRANSPARENCY: Fade character when camera gets too close
-		-- Use distance to character body center (not head) for better accuracy
-		-- Skip transparency updates if character is ragdolled (ragdoll system controls transparency)
-		local isRagdolled = self.Character:GetAttribute("RagdollActive")
-		if not isRagdolled then
-			local characterBodyPosition = self.PrimaryPart.Position
-			local cameraDistance = (finalCameraPosition - characterBodyPosition).Magnitude
-			self:UpdateDistanceBasedTransparency(cameraDistance)
-		end
+        local finalCameraPosition
+        if spherecastResult then
+            local hitDistance = (spherecastResult.Position - rayOrigin).Magnitude
+            local safeDistance = math.max(hitDistance - 1, 0.5)
+            finalCameraPosition = rayOrigin + (rayDirection.Unit * safeDistance)
+        else
+            finalCameraPosition = desiredCameraPosition
+        end
 
-	else
-		-- FIRST PERSON: Original behavior
-		local characterRotation = headCFrame * CFrame.Angles(0, math.rad(wrappedAngleY), 0)
-		local cameraOffset = Config.Controls.Camera.FirstPersonOffset
+        -- Look forward along aim direction (NOT at the head)
+        local lookDir = aimCF.LookVector
+        Camera.CFrame = CFrame.lookAt(finalCameraPosition, finalCameraPosition + lookDir)
 
-		-- Apply offset in character's local space (so it moves with character facing)
-		local offsetPosition = characterRotation * CFrame.new(cameraOffset)
+        -- Distance-based transparency (your existing logic)
+        local isRagdolled = self.Character:GetAttribute("RagdollActive")
+        if not isRagdolled then
+            local characterBodyPosition = self.PrimaryPart.Position
+            local cameraDistance = (finalCameraPosition - characterBodyPosition).Magnitude
+            self:UpdateDistanceBasedTransparency(cameraDistance)
+        end
+    else
+        -- FIRST PERSON: Original behavior
+        local characterRotation = headCFrame * CFrame.Angles(0, math.rad(wrappedAngleY), 0)
+        local cameraOffset = Config.Controls.Camera.FirstPersonOffset
 
-		-- Apply screen shake offset if active
-		if ScreenShakeController then
-			local shakeOffset = ScreenShakeController:GetOffset()
-			local shakeRotation = ScreenShakeController:GetRotation()
-			if shakeOffset.Magnitude > 0.001 then
-				offsetPosition = offsetPosition * CFrame.new(shakeOffset)
-				offsetPosition = offsetPosition * CFrame.Angles(
-					math.rad(shakeRotation.X),
-					math.rad(shakeRotation.Y),
-					math.rad(shakeRotation.Z)
-				)
-			end
-		end
+        -- Apply offset in character's local space (so it moves with character facing)
+        local offsetPosition = characterRotation * CFrame.new(cameraOffset)
 
-		-- Camera looks around from this offset position (apply vertical rotation)
-		Camera.CFrame = offsetPosition * CFrame.Angles(math.rad(self.AngleX), 0, 0)
+        -- Apply screen shake offset if active
+        if ScreenShakeController then
+            local shakeOffset = ScreenShakeController:GetOffset()
+            local shakeRotation = ScreenShakeController:GetRotation()
+            if shakeOffset.Magnitude > 0.001 then
+                offsetPosition = offsetPosition * CFrame.new(shakeOffset)
+                offsetPosition = offsetPosition * CFrame.Angles(
+                    math.rad(shakeRotation.X),
+                    math.rad(shakeRotation.Y),
+                    math.rad(shakeRotation.Z)
+                )
+            end
+        end
 
-		-- In first person, hide rig (unless ShowRigForTesting enabled for specific limbs)
-		-- Skip transparency updates if character is ragdolled
-		local isRagdolled = self.Character:GetAttribute("RagdollActive")
-		if self.Rig and not isRagdolled then
-			self:ApplyFirstPersonTransparency()
-		end
-	end
+        -- Camera looks around from this offset position (apply vertical rotation)
+        Camera.CFrame = offsetPosition * CFrame.Angles(math.rad(self.AngleX), 0, 0)
+
+        -- In first person, hide rig (unless ShowRigForTesting enabled for specific limbs)
+        -- Skip transparency updates if character is ragdolled
+        local isRagdolled = self.Character:GetAttribute("RagdollActive")
+        if self.Rig and not isRagdolled then
+            self:ApplyFirstPersonTransparency()
+        end
+    end
 
 	-- CRITICAL: Update Camera.Focus to tell Roblox where to prioritize rendering
 	-- This controls shadow distance, LOD, dynamic lighting, and other rendering optimizations

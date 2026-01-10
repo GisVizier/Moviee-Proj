@@ -197,7 +197,7 @@ GameplayConfig.Character = {
 	-- First-person part hiding
 	HideFromLocalPlayer = true,
 	PartsToHide = { "Body", "Feet", "Head", "Root", "CrouchBody", "CrouchHead" },
-	ShowRigForTesting = true,
+	ShowRigForTesting = false,
 
 	-- Physical property overrides applied to character rig
 	CustomPhysicalProperties = {
@@ -382,6 +382,8 @@ GameplayConfig.Sliding = {
 		FlatBoostMultiplier = 0,
 		SlopeThreshold = 5,
 	},
+
+	MinLandingVelocity = 15,  -- Minimum velocity when landing from airborne slide
 
 	StartMomentumPreservation = 1.5, -- Maintain speed when entering slide
 

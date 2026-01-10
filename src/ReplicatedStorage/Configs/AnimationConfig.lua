@@ -71,10 +71,10 @@ AnimationConfig.AnimationIds = {
 	-- Airborne
 	Jump = "rbxassetid://130318594637679",
 	JumpCancel = {
-		"http://www.roblox.com/asset/?id=119740380389552",
-		"http://www.roblox.com/asset/?id=119740380389552",
-		"http://www.roblox.com/asset/?id=119740380389552",
-	},
+        "http://www.roblox.com/asset/?id=75738868462620",
+        "http://www.roblox.com/asset/?id=75738868462620",
+        "http://www.roblox.com/asset/?id=75738868462620",
+    },
 
 	-- Wall Boost (deprecated, replaced by directional versions)
 	WallBoost = "rbxassetid://91422190532199",

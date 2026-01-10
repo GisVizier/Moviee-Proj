@@ -393,6 +393,13 @@ function SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
 		slideDirection = movementDirection.Unit
 	end
 
+	-- WALL CHECK: Prevent sliding into ANY wall from any direction at slide start
+	local isHittingWall = MovementUtils:CheckWallStop(self.PrimaryPart, self.RaycastParams, slideDirection)
+	if isHittingWall then
+		LogService:Debug("SLIDING", "Slide cancelled - sliding into wall")
+		return false
+	end
+
 	self.IsSliding = true
 	self.SlideVelocity = Config.Gameplay.Sliding.InitialVelocity + airborneBonus + preservedMomentum
 	self.SlideDirection = slideDirection
@@ -401,33 +408,48 @@ function SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
 	-- STANDSTILL SLIDE FIX: Apply immediate velocity if starting without momentum
 	-- Use BodyVelocity for network-friendly application (works in Team Test)
 	if currentHorizontalVelocity.Magnitude < 5 then
-		-- WALL CHECK: Don't apply slide velocity if sliding directly into a wall
-		local isHittingWall = MovementUtils:CheckWallStop(self.PrimaryPart, self.RaycastParams, slideDirection)
-		if isHittingWall then
-			-- Cancel slide - don't push into wall
-			self:StopSlide(false, true)
-			LogService:Debug("SLIDING", "Slide cancelled - sliding into wall from standstill")
-			return false
-		end
+		-- Check if we're at an edge (not fully grounded in the forward direction)
+		local edgeCheckRay = workspace:Raycast(
+			self.PrimaryPart.Position + slideDirection * 2,
+			Vector3.new(0, -3, 0),
+			self.RaycastParams
+		)
+		local isAtEdge = (edgeCheckRay == nil)
 		
 		local immediateVelocity = slideDirection * self.SlideVelocity
 		
 		-- Create temporary BodyVelocity to ensure velocity is applied across network
 		local initVel = Instance.new("BodyVelocity")
 		initVel.Name = "SlideInitVelocity"
-		initVel.MaxForce = Vector3.new(math.huge, 0, math.huge) -- Horizontal only
-		initVel.Velocity = Vector3.new(immediateVelocity.X, 0, immediateVelocity.Z)
+		
+		-- Allow Y movement at edges so player can slide off
+		if isAtEdge then
+			initVel.MaxForce = Vector3.new(math.huge, math.huge, math.huge) -- Full 3D control at edges
+			-- Add slight downward push at edge
+			initVel.Velocity = Vector3.new(immediateVelocity.X, -10, immediateVelocity.Z)
+		else
+			initVel.MaxForce = Vector3.new(math.huge, 0, math.huge) -- Horizontal only on flat ground
+			initVel.Velocity = Vector3.new(immediateVelocity.X, 0, immediateVelocity.Z)
+		end
 		initVel.Parent = self.PrimaryPart
 		
 		-- Also set AssemblyLinearVelocity for immediate effect
-		self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(
-			immediateVelocity.X,
-			self.PrimaryPart.AssemblyLinearVelocity.Y,
-			immediateVelocity.Z
-		)
+		if isAtEdge then
+			self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(
+				immediateVelocity.X,
+				math.min(self.PrimaryPart.AssemblyLinearVelocity.Y, -10),
+				immediateVelocity.Z
+			)
+		else
+			self.PrimaryPart.AssemblyLinearVelocity = Vector3.new(
+				immediateVelocity.X,
+				self.PrimaryPart.AssemblyLinearVelocity.Y,
+				immediateVelocity.Z
+			)
+		end
 		
 		-- Remove after a short time (will be replaced by SlideBodyVelocity)
-		task.delay(0.05, function()
+		task.delay(0.1, function()
 			if initVel and initVel.Parent then
 				initVel:Destroy()
 			end
@@ -463,7 +485,7 @@ function SlidingSystem:StartSlide(movementDirection, currentCameraAngle)
 	self:CreateSlideTrail()
 
 	-- START SLIDE VFX (continuous - follows player during slide)
-	VFXController:StartContinuousVFX("Slide", self.PrimaryPart)
+	VFXController:StartContinuousVFXReplicated("Slide", self.PrimaryPart)
 
 	-- TRIGGER SLIDE FOV EFFECT
 	FOVController:AddEffect("Slide")
@@ -654,6 +676,14 @@ function SlidingSystem:UpdateSlide(deltaTime)
 		return
 	end
 
+	-- WALL CHECK: Stop slide if hitting a wall from any direction during sliding
+	local isHittingWall = MovementUtils:CheckWallStop(self.PrimaryPart, self.RaycastParams, self.SlideDirection)
+	if isHittingWall then
+		LogService:Debug("SLIDING", "Slide stopped - hitting wall during slide")
+		self:StopSlide(false)
+		return
+	end
+
 	-- Use sliding config
 	local slideConfig = Config.Gameplay.Sliding
 
@@ -717,6 +747,13 @@ function SlidingSystem:UpdateSlide(deltaTime)
 				self:PlayLandingBoostSound()
 			end
 		end
+		
+		-- ALWAYS preserve minimum velocity when landing from airborne slide
+		-- This prevents sudden stops when sliding from edge onto flat ground
+		local minLandingVelocity = Config.Gameplay.Sliding.MinLandingVelocity or 15
+		if self.SlideVelocity < minLandingVelocity then
+			self.SlideVelocity = minLandingVelocity
+		end
 	end
 
 	self.WasAirborneLastFrame = isAirborne
@@ -755,7 +792,8 @@ function SlidingSystem:UpdateSlide(deltaTime)
 			effectiveDownforce = baseDownforce * math.min(progressiveMultiplier, 10) -- Cap at 10x
 		end
 
-		-- MOVEMENT CHECK: Cancel slide if not moving horizontally (only after float phase ends)
+		-- MOVEMENT CHECK: Cancel slide if not moving at all (only after float phase ends)
+		-- Now checks TOTAL movement (including falling) not just horizontal
 		local slideTimeoutConfig = Config.Gameplay.Sliding.SlideTimeout
 		if slideTimeoutConfig and slideTimeoutConfig.Enabled and airborneTime > floatDuration then
 			if not self.LastDistanceCheckTime or (tick() - self.LastDistanceCheckTime) > slideTimeoutConfig.DistanceCheckInterval then
@@ -763,9 +801,10 @@ function SlidingSystem:UpdateSlide(deltaTime)
 				
 				local currentPos = self.PrimaryPart.Position
 				if self.LastCheckPosition then
-					local distanceMoved = (Vector3.new(currentPos.X, 0, currentPos.Z) - Vector3.new(self.LastCheckPosition.X, 0, self.LastCheckPosition.Z)).Magnitude
+					-- Use FULL 3D distance (includes falling) instead of horizontal-only
+					local distanceMoved = (currentPos - self.LastCheckPosition).Magnitude
 					
-					-- If barely moved, cancel slide
+					-- If barely moved at all (including vertically), cancel slide
 					if distanceMoved < (slideTimeoutConfig.MinMovementDistance * slideTimeoutConfig.DistanceCheckInterval) then
 						self:StopSlide(false)
 						return

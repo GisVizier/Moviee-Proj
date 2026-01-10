@@ -54,8 +54,12 @@ function InventoryService:InitializePlayerLoadout(player)
 
 	Log:Info("INVENTORY", "Initialized loadout for player", {
 		Player = player.Name,
-		Loadout = loadout,
+		PrimaryWeapon = loadout.Primary and loadout.Primary.WeaponName or "NONE",
+		SecondaryWeapon = loadout.Secondary and loadout.Secondary.WeaponName or "NONE",
+		EquippedSlot = "Primary",
 	})
+	
+	print("[SERVER DEBUG] Loadout initialized - Primary:", loadout.Primary and loadout.Primary.WeaponName, "Secondary:", loadout.Secondary and loadout.Secondary.WeaponName)
 
 	return loadout
 end

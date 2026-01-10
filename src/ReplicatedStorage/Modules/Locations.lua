@@ -151,7 +151,7 @@ local replicatedStorage = Locations.Services.ReplicatedStorage
 local modulesFolder = safeWaitForChild(replicatedStorage, "Modules", 5)
 local systemsFolder = safeWaitForChild(replicatedStorage, "Systems", 5)
 local utilsFolder = safeWaitForChild(replicatedStorage, "Utils", 5)
-local weaponsFolder = nil -- Archived: safeWaitForChild(replicatedStorage, "Weapons", 5)
+local weaponsFolder = safeWaitForChild(replicatedStorage, "Weapons", 5)
 
 -- Cache system subfolders
 local movementSystemsFolder, characterSystemsFolder, coreSystemsFolder
@@ -175,19 +175,10 @@ local function LoadActionCategory(categoryFolder)
 	return actions
 end
 
--- Cache weapon subfolders
-local weaponActionsFolder, weaponConfigsFolder, weaponManagersFolder, weaponSystemsFolder
-local gunActionsFolder, meleeActionsFolder
+-- Cache weapon config folder only (other folders archived)
+local weaponConfigsFolder
 if weaponsFolder then
-	weaponActionsFolder = safeWaitForChild(weaponsFolder, "Actions", 3)
 	weaponConfigsFolder = safeWaitForChild(weaponsFolder, "Configs", 3)
-	weaponManagersFolder = safeWaitForChild(weaponsFolder, "Managers", 3)
-	weaponSystemsFolder = safeWaitForChild(weaponsFolder, "Systems", 3)
-
-	if weaponActionsFolder then
-		gunActionsFolder = safeWaitForChild(weaponActionsFolder, "Gun", 3)
-		meleeActionsFolder = safeWaitForChild(weaponActionsFolder, "Melee", 3)
-	end
 end
 
 Locations.Modules = {
@@ -261,8 +252,10 @@ Locations.Modules = {
 		InputDisplayUtil = utilsFolder.InputDisplayUtil,
 	} or {},
 
-	-- Weapons archived - focus on movement only
-	Weapons = {},
+	-- Weapons system (most archived - only configs kept for viewmodel)
+	Weapons = {
+		Configs = weaponConfigsFolder,
+	},
 }
 
 Locations.RemoteEvents = modulesFolder and modulesFolder.RemoteEvents

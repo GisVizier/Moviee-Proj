@@ -25,6 +25,9 @@ local controllers = {
 	"InteractableController",
 	"ClientCharacterSetup",
 	"RagdollController",
+	"FootstepController",
+	"ViewmodelController",
+	"InventoryController",
 }
 local loadedControllers =
 	ServiceLoader:LoadModules(LocalPlayer:WaitForChild("PlayerScripts").Controllers, controllers, "CLIENT")
@@ -36,6 +39,10 @@ end
 
 -- Initialize SoundManager
 SoundManager:Init()
+
+-- Initialize VFXController
+local VFXController = require(Locations.Modules.Systems.Core.VFXController)
+VFXController:Init()
 
 -- Initialize UIManager
 local UIManager = require(Locations.Client.UI.UIManager)

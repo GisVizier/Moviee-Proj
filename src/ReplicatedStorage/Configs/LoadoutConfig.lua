@@ -22,8 +22,8 @@ LoadoutConfig.SlotOrder = { "Primary", "Secondary" }
 
 LoadoutConfig.DefaultLoadout = {
 	Primary = {
-		WeaponType = "Gun",
-		WeaponName = "Shotgun",
+		WeaponType = "Melee",
+		WeaponName = "Fist",
 		SkinName = "Default",
 	},
 

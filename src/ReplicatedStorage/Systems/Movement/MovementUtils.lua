@@ -230,6 +230,40 @@ function MovementUtils:IsSlopeWalkable(character, primaryPart, raycastParams)
 	return isWalkable, slopeDegrees
 end
 
+function MovementUtils:CheckGroundedWithMaterial(character, primaryPart, raycastParams)
+	if not character or not primaryPart then
+		return false, nil
+	end
+
+	local feetPart = CharacterLocations:GetFeet(character) or primaryPart
+
+	local feetPosition = feetPart.Position
+	local feetSize = feetPart.Size
+	local bottomOfFeet = feetPosition - Vector3.new(0, feetSize.Y / 2, 0)
+	local baseRayOrigin = bottomOfFeet + Vector3.new(0, GROUND_RAY_OFFSET, 0)
+
+	local rayDirection = Vector3.new(0, -GROUND_RAY_DISTANCE, 0)
+
+	local params = raycastParams
+	if not params then
+		params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character }
+		params.RespectCanCollide = true
+		params.CollisionGroup = "Players"
+	end
+
+	local result = workspace:Raycast(baseRayOrigin, rayDirection, params)
+	if result then
+		local materialName = tostring(result.Material)
+		local materialParts = string.split(materialName, ".")
+		local cleanMaterialName = materialParts[#materialParts] or "Plastic"
+		return true, cleanMaterialName
+	end
+
+	return false, nil
+end
+
 -- NEW: Check if movement direction is going into a steep slope (returns true if blocked)
 function MovementUtils:IsMovingIntoSteepSlope(character, primaryPart, raycastParams, movementDirection)
 	if not character or not primaryPart or not raycastParams or not movementDirection then

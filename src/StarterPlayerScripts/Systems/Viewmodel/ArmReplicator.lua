@@ -131,11 +131,11 @@ function ArmReplicator:StartSending()
 		end
 		self.LastUpdateTime = currentTime
 
-		-- Only send if we have a weapon equipped (cache lookup to avoid spam)
-		if self.WeaponController == nil then
-			self.WeaponController = ServiceRegistry:GetController("WeaponController") or false
+		-- Only send if we have a viewmodel equipped (cache lookup to avoid spam)
+		if self.ViewmodelController == nil then
+			self.ViewmodelController = ServiceRegistry:GetController("ViewmodelController") or false
 		end
-		if not self.WeaponController or not self.WeaponController.CurrentWeapon then
+		if not self.ViewmodelController or not self.ViewmodelController:IsViewmodelActive() then
 			return
 		end
 

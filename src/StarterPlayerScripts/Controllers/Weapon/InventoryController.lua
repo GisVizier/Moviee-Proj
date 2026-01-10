@@ -14,12 +14,11 @@ local LocalPlayer = Players.LocalPlayer
 
 InventoryController.Loadout = nil
 InventoryController.EquippedSlot = nil
+InventoryController.CurrentWeaponName = nil
 InventoryController.IsInitialized = false
 InventoryController.IsSwitching = false
 InventoryController.LastSwitchTime = 0
 InventoryController.LastScrollTime = 0
-
-InventoryController.WeaponController = nil
 InventoryController.ViewmodelController = nil
 
 function InventoryController:Init()
@@ -72,9 +71,7 @@ function InventoryController:SetupInputListeners()
 end
 
 function InventoryController:OnCharacterSpawned(character)
-	self.WeaponController = ServiceRegistry:GetController("WeaponController")
 	self.ViewmodelController = ServiceRegistry:GetController("ViewmodelController")
-
 	RemoteEvents:FireServer("RequestLoadout")
 
 	Log:Info("INVENTORY", "Character spawned, requesting loadout")
@@ -125,21 +122,31 @@ function InventoryController:EquipCurrentSlot()
 end
 
 function InventoryController:EquipWeaponFromData(data)
-	if not self.WeaponController then
-		self.WeaponController = ServiceRegistry:GetController("WeaponController")
-	end
+	Log:Info("INVENTORY", "EquipWeaponFromData called", {
+		WeaponType = data.WeaponType,
+		WeaponName = data.WeaponName,
+		SkinName = data.SkinName,
+		Slot = data.Slot,
+	})
 
 	if not self.ViewmodelController then
 		self.ViewmodelController = ServiceRegistry:GetController("ViewmodelController")
 	end
 
-	if self.WeaponController then
-		if self.WeaponController.CurrentWeapon then
-			self.WeaponController:UnequipCurrentWeapon()
-		end
-
-		self.WeaponController:EquipWeapon(data.WeaponType, data.WeaponName, data.SkinName)
+	if not self.ViewmodelController then
+		Log:Warn("INVENTORY", "ViewmodelController not found")
+		return
 	end
+
+	if self.ViewmodelController:IsViewmodelActive() then
+		self.ViewmodelController:DestroyViewmodel()
+	end
+
+	self.CurrentWeaponName = data.WeaponName
+	Log:Info("INVENTORY", "Creating viewmodel for weapon", { Weapon = data.WeaponName })
+	self.ViewmodelController:Create(LocalPlayer, data.WeaponName)
+
+	Log:Info("INVENTORY", "Weapon equipped", { Weapon = data.WeaponName })
 end
 
 function InventoryController:RequestWeaponSwitch(slotName)
@@ -198,33 +205,16 @@ function InventoryController:GetCurrentSlot()
 	return self.EquippedSlot
 end
 
-function InventoryController:GetCurrentWeaponData()
-	if not self.Loadout or not self.EquippedSlot then
-		return nil
-	end
-	return self.Loadout[self.EquippedSlot]
+function InventoryController:GetCurrentWeaponName()
+	return self.CurrentWeaponName
 end
 
 function InventoryController:GetLoadout()
 	return self.Loadout
 end
 
-function InventoryController:GetSlotData(slotName)
-	if self.Loadout then
-		return self.Loadout[slotName]
-	end
-	return nil
-end
-
 function InventoryController:IsWeaponEquipped()
-	return self.EquippedSlot ~= nil
-end
-
-function InventoryController:CanFire()
-	if self.IsSwitching then
-		return false
-	end
-	return self:IsWeaponEquipped()
+	return self.CurrentWeaponName ~= nil
 end
 
 return InventoryController

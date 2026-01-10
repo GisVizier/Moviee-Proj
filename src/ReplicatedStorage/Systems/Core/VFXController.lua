@@ -67,6 +67,18 @@ function VFXController:SetupServerConnections()
 			end
 		end
 	end)
+	
+	RemoteEvents:ConnectServer("StartContinuousVFXRequest", function(player, vfxName)
+		if not self:ValidateVFXRequest(player, vfxName) then
+			return
+		end
+		
+		for _, otherPlayer in pairs(Players:GetPlayers()) do
+			if otherPlayer ~= player then
+				RemoteEvents:FireClient("StartContinuousVFX", otherPlayer, vfxName, player)
+			end
+		end
+	end)
 end
 
 function VFXController:SetupClientConnections()
@@ -83,6 +95,17 @@ function VFXController:SetupClientConnections()
 	RemoteEvents:ConnectClient("StopVFX", function(vfxName, fromPlayer)
 		local effectKey = vfxName .. "_" .. (fromPlayer and fromPlayer.UserId or "unknown")
 		self:StopContinuousVFXByKey(effectKey)
+	end)
+	
+	RemoteEvents:ConnectClient("StartContinuousVFX", function(vfxName, fromPlayer)
+		local targetParent = nil
+		if fromPlayer and fromPlayer.Character then
+			local bodyPart = CharacterLocations:GetBody(fromPlayer.Character)
+			targetParent = bodyPart or fromPlayer.Character.PrimaryPart
+		end
+		
+		local effectKey = vfxName .. "_" .. (fromPlayer and fromPlayer.UserId or "unknown")
+		self:StartContinuousVFXWithKey(vfxName, targetParent, effectKey)
 	end)
 end
 
@@ -285,6 +308,77 @@ function VFXController:CleanupEffect(effectId, effect)
 	end
 end
 
+function VFXController:StartContinuousVFXReplicated(vfxName, attachTo)
+	local effect = self:StartContinuousVFX(vfxName, attachTo)
+	
+	RemoteEvents:FireServer("StartContinuousVFXRequest", vfxName)
+	
+	return effect
+end
+
+function VFXController:StartContinuousVFXWithKey(vfxName, attachTo, effectKey)
+	if continuousEffects[effectKey] then
+		return continuousEffects[effectKey]
+	end
+	
+	local asset = self:GetVFXAsset(vfxName)
+	if not asset then
+		return nil
+	end
+	
+	local effect = asset:Clone()
+	
+	-- Disable collision and hide all parts
+	for _, descendant in ipairs(effect:GetDescendants()) do
+		if descendant:IsA("BasePart") then
+			descendant.Anchored = true
+			descendant.CanCollide = false
+			descendant.CanQuery = false
+			descendant.CanTouch = false
+			descendant.CastShadow = false
+			descendant.Transparency = 1
+		end
+	end
+	
+	-- Set up the model with Root part
+	if effect:IsA("Model") then
+		local rootPart = effect.PrimaryPart or effect:FindFirstChild("Root")
+		if rootPart then
+			effect.PrimaryPart = rootPart
+			rootPart.Anchored = true
+		end
+	end
+	
+	-- Initial position at attach target
+	if attachTo then
+		if effect:IsA("Model") and effect.PrimaryPart then
+			effect:PivotTo(attachTo.CFrame)
+		elseif effect:IsA("BasePart") then
+			effect.CFrame = attachTo.CFrame
+		end
+	end
+	
+	effect.Parent = workspace
+	
+	-- Store the attach target for position updates
+	if attachTo then
+		effect:SetAttribute("AttachTarget", attachTo:GetFullName())
+	end
+	
+	-- Enable particle emitters
+	for _, descendant in ipairs(effect:GetDescendants()) do
+		if descendant:IsA("ParticleEmitter") or descendant:IsA("Trail") or descendant:IsA("Beam") then
+			descendant.Enabled = true
+		end
+	end
+	
+	continuousEffects[effectKey] = effect
+	
+	LogService:Debug("VFX", "Started continuous VFX with key", { Name = vfxName, Key = effectKey })
+	
+	return effect
+end
+
 function VFXController:StartContinuousVFX(vfxName, attachTo)
 	local localPlayer = Players.LocalPlayer
 	local effectKey = vfxName .. "_local"
@@ -402,6 +496,55 @@ function VFXController:UpdateContinuousVFXOrientation(vfxName, velocity, attachT
 	end
 end
 
+-- Update replication of continuous VFX orientation
+function VFXController:UpdateContinuousVFXOrientationForPlayer(vfxName, velocity, player)
+	local effectKey = vfxName .. "_" .. player.UserId
+	local effect = continuousEffects[effectKey]
+	
+	if not effect then return end
+	
+	local attachTo = nil
+	if player.Character then
+		attachTo = CharacterLocations:GetBody(player.Character) or player.Character.PrimaryPart
+	end
+	
+	if not attachTo then return end
+	
+	-- Re-use the existing logic but we need to extract it into a function that takes the effect directly
+	-- or just duplicate the simple logic here since it's just positioning
+	
+	local rootPart = nil
+	if effect:IsA("Model") then
+		rootPart = effect.PrimaryPart or effect:FindFirstChild("Root")
+	elseif effect:IsA("BasePart") then
+		rootPart = effect
+	end
+	
+	if not rootPart then return end
+	
+	-- Position
+	local position = attachTo.Position
+	local targetCFrame = CFrame.new(position)
+	
+	-- Rotation
+	if velocity and velocity.Magnitude >= 1 then
+		local direction = velocity.Unit
+		local yaw = math.atan2(-direction.X, -direction.Z)
+		local horizontalMag = math.sqrt(direction.X * direction.X + direction.Z * direction.Z)
+		-- Avoid NaN
+		if horizontalMag > 0.001 then
+			local pitch = math.atan2(direction.Y, horizontalMag)
+			targetCFrame = CFrame.new(position) * CFrame.fromEulerAnglesYXZ(pitch, yaw, 0)
+		end
+	end
+	
+	if effect:IsA("Model") then
+		effect:PivotTo(targetCFrame)
+	else
+		rootPart.CFrame = targetCFrame
+	end
+end
+
 function VFXController:StopContinuousVFX(vfxName)
 	local effectKey = vfxName .. "_local"
 	self:StopContinuousVFXByKey(effectKey)
@@ -458,7 +601,5 @@ function VFXController:Cleanup()
 	
 	LogService:Debug("VFX", "VFXController cleaned up")
 end
-
-VFXController:Init()
 
 return VFXController
